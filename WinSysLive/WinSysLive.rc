@@ -467,8 +467,11 @@ IDI_DEVICE              ICON                    "res\\device.ico"
 IDI_EVENT               ICON                    "res\\event.ico"
 
 IDI_KEY                 ICON                    "res\\key.ico"
+
 IDI_CALLBACK            ICON                    "res\\callback.ico"
+
 IDI_FILTER              ICON                    "res\\Filter.ico"
+
 IDI_CERTIFICATES        ICON                    "res\\Certificates.ico"
 
 IDI_VIRTUALMACHINE      ICON                    "res\\VirtualMachine.ico"
@@ -937,7 +940,7 @@ BEGIN
 END
 
 IDD_MEMORY_REGION DIALOGEX 0, 0, 340, 260
-STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_CLIPCHILDREN
+STYLE DS_SETFONT | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_POPUP | WS_CLIPCHILDREN | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
 CAPTION "Memory"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
@@ -1008,7 +1011,7 @@ STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICK
 CAPTION "Resources and Drivers"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    CONTROL         "", IDC_DR_ICON, "Static", SS_ICON | 0x40, 7, 7, 20, 20
+    ICON            "",IDC_DR_ICON,7,7,20,20,SS_REALSIZECONTROL
     LTEXT           "",IDC_DR_TITLE,34,7,439,12,SS_NOPREFIX | SS_ENDELLIPSIS
     LTEXT           "",IDC_DR_ID,34,20,439,9,SS_NOPREFIX | SS_ENDELLIPSIS
     LTEXT           "&Resources:",IDC_STATIC,7,37,200,9
@@ -1026,7 +1029,7 @@ STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICK
 CAPTION "Event Details"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    CONTROL         "",IDC_ED_ICON,"Static",SS_ICON | 0x40,7,7,20,20
+    ICON            "",IDC_ED_ICON,7,7,20,20,SS_REALSIZECONTROL
     LTEXT           "",IDC_ED_TITLE,34,7,399,12,SS_NOPREFIX | SS_ENDELLIPSIS
     LTEXT           "",IDC_ED_SUMMARY,34,21,399,9,SS_NOPREFIX | SS_ENDELLIPSIS
     LTEXT           "Log:",IDC_STATIC,7,38,50,9
@@ -1339,15 +1342,15 @@ BEGIN
     LTEXT           "Logon server:",IDC_STATIC,14,148,46,9
     EDITTEXT        IDC_TOKEN_LOGONSERVER,66,146,203,12,ES_AUTOHSCROLL | ES_READONLY
     GROUPBOX        "Token",IDC_STATIC,7,165,270,60,0,WS_EX_TRANSPARENT
-    LTEXT           "Token ID:",IDC_STATIC,14,178,45,9
+    LTEXT           "Token ID:",IDC_STATIC,14,178,37,9
     EDITTEXT        IDC_TOKEN_TOKENID,56,176,74,12,ES_AUTOHSCROLL | ES_READONLY
     LTEXT           "Modified ID:",IDC_STATIC,140,178,45,9
     EDITTEXT        IDC_TOKEN_MODIFIEDID,189,176,74,12,ES_AUTOHSCROLL | ES_READONLY
-    LTEXT           "Source:",IDC_STATIC,14,192,46,9
+    LTEXT           "Source:",IDC_STATIC,14,192,34,9
     EDITTEXT        IDC_TOKEN_SOURCE,56,190,74,12,ES_AUTOHSCROLL | ES_READONLY
     LTEXT           "Expires:",IDC_STATIC,140,191,32,9
     EDITTEXT        IDC_TOKEN_EXPIRES,189,190,74,12,ES_AUTOHSCROLL | ES_READONLY
-    LTEXT           "Charged:",IDC_STATIC,14,206,47,9
+    LTEXT           "Charged:",IDC_STATIC,14,206,37,9
     EDITTEXT        IDC_TOKEN_CHARGED,56,204,74,12,ES_AUTOHSCROLL | ES_READONLY
     LTEXT           "Available:",IDC_STATIC,140,206,43,9
     EDITTEXT        IDC_TOKEN_AVAILABLE,189,204,74,12,ES_AUTOHSCROLL | ES_READONLY
@@ -1500,7 +1503,8 @@ BEGIN
     CONTROL         "&Handles",IDC_FIND_HANDLES,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,48,25,50,10
     CONTROL         "&DLLs",IDC_FIND_DLLS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,104,25,50,10
     CONTROL         "&Mapped Files",IDC_FIND_MAPPED,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,160,25,60,10
-    CONTROL         "&Whole path (a file, or a folder and what's in it)",IDC_FIND_EXACT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,226,25,190,10
+    CONTROL         "&Whole path (a file, or a folder and what's in it)",IDC_FIND_EXACT,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,226,25,190,10
     CONTROL         "",IDC_FIND_LIST,"SysListView32",LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_SHAREIMAGELISTS | LVS_OWNERDATA | WS_BORDER | WS_TABSTOP,7,40,466,213
     LTEXT           "",IDC_FIND_STATUS,7,262,148,9,SS_NOPREFIX | SS_ENDELLIPSIS
     PUSHBUTTON      "Close &Handle",IDC_FIND_CLOSEHANDLE,160,259,60,14
@@ -1970,8 +1974,8 @@ END
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,9,0
- PRODUCTVERSION 1,9,0
+ FILEVERSION 1,9,0,0
+ PRODUCTVERSION 1,9,0,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -2111,17 +2115,17 @@ BEGIN
     0, 0, 25, 0,
     0, 0, 25, 0,
     0, 0, 0, 0,
-    0, 0, 12, 0,
-    12, 0, 0, 0,
-    12, 0, 13, 0,
+    0, 0, 15, 0,
+    15, 0, 0, 0,
+    15, 0, 7, 0,
     0, 0, 0, 0,
-    0, 0, 25, 0,
+    0, 0, 15, 0,
+    15, 0, 0, 0,
+    15, 0, 7, 0,
     0, 0, 0, 0,
-    0, 0, 25, 0,
-    0, 0, 0, 0,
-    0, 0, 12, 0,
-    12, 0, 0, 0,
-    12, 0, 13, 0,
+    0, 0, 15, 0,
+    15, 0, 0, 0,
+    15, 0, 7, 0,
     0, 0, 25, 0,
     0, 0, 0, 0,
     0, 0, 12, 0,
@@ -2318,9 +2322,6 @@ BEGIN
     ID_VIEW_HIDEWINDOWS     "Hide the processes whose executable is in the Windows directory, and the system's own\nHide Windows Processes"
     ID_VIEW_HIDESIGNED      "Hide the processes whose executable has a valid signature\nHide Signed Processes"
     ID_VIEW_HIDEMENU        "Choose the processes to hide\nHide Processes"
-    ID_USERS_GROUPBYACCOUNT "Group the processes by the accounts they run as, instead of by session\nGroup by Account"
-    ID_THREADS_HIDEIDLE     "Hide the threads that used no CPU and made no context switch since the last refresh (Threads tab)\nHide Idle Threads"
-    ID_THREADS_HIDEIDLEPROCESS "Hide the Idle process's threads, one or more a processor (Threads tab)\nHide Idle Process"
     ID_FILE_RUNLIMITED      "Start a program without administrator rights, at medium integrity\nRun as Limited User"
     ID_PROCESS_CRITICAL     "Make the selected process critical, so Windows crashes when it exits, or no longer critical (needs elevation)\nCritical Process"
     ID_VIEW_IPC             "Show which processes talk to which over ALPC and RPC (needs elevation)\nRPC/ALPC (Ctrl+8)"
@@ -2336,12 +2337,28 @@ END
 
 STRINGTABLE
 BEGIN
+    ID_SYSTEM_COMREGISTRATION 
+                            "The registered COM classes: where they run, their servers and signatures, and the per-user ones\nCOM Registration"
+    ID_USERS_GROUPBYACCOUNT "Group the processes by the accounts they run as, instead of by session\nGroup by Account"
+    ID_FIND_LOCKS           "Find the processes that have a file, or a folder's files, open, loaded or mapped\nWho's Locking a File"
+    ID_OPTIONS_EXPLORERLOCKS 
+                            "Add Who's Locking to Explorer's menu for files and folders (for this user)\nWho's Locking in Explorer"
+    ID_SYSTEM_KERNELCALLBACKS 
+                            "Show the file system minifilters and the drivers that register kernel callbacks (process, thread, image, registry, object...)\nKernel Callbacks and Minifilters"
+    ID_SYSTEM_CERTIFICATES  "Show the machine's and the user's certificate stores, with the roots Microsoft doesn't vouch for\nCertificate Stores"
+    ID_VIEW_THREADS         "Show every thread of every process\nThreads (Ctrl+Shift+T)"
+    ID_THREADS_HIDEIDLE     "Hide the threads that used no CPU and made no context switch since the last refresh (Threads tab)\nHide Idle Threads"
+    ID_THREADS_HIDEIDLEPROCESS 
+                            "Hide the Idle process's threads, one or more a processor (Threads tab)\nHide Idle Process"
+    ID_VIEW_TIMELINE        "Show what ran when: a bar per process from its start to its exit\nTimeline (Ctrl+Shift+M)"
+END
+
+STRINGTABLE
+BEGIN
     ID_PROCESS_INJECTDLL    "Inject a DLL into the selected process\nInject DLL"
     ID_VIEW_SHOWUNNAMEDHANDLES 
                             "Show the handles without a name in the Handles pages, or only the named ones\nShow Unnamed Handles"
     ID_SYSTEM_RAM           "Show physical memory by use and list, from every page (needs elevation)\nRAM"
-    ID_SYSTEM_KERNELCALLBACKS "Show the file system minifilters and the drivers that register kernel callbacks (process, thread, image, registry, object...)\nKernel Callbacks and Minifilters"
-    ID_SYSTEM_CERTIFICATES  "Show the machine's and the user's certificate stores, with the roots Microsoft doesn't vouch for\nCertificate Stores"
     ID_VIEW_AUTORUNS        "Show what starts by itself: Run keys, startup folders, scheduled tasks, services, drivers and more\nAutoruns (Ctrl+Shift+A)"
     ID_FILE_SNAPSHOTS       "Save the system's processes, modules, services, drivers and autoruns to a file, and compare snapshots\nSnapshots (Ctrl+Shift+N)"
 END
@@ -2370,38 +2387,51 @@ END
 
 STRINGTABLE
 BEGIN
+    ID_OPTIONS_HOTKEY       "A key that shows the window from any program\nGlobal Hotkey"
+    ID_SYSTEM_DCOM          "The machine's DCOM settings and limits, the app IDs' security, the classes UAC elevates, DCOM's errors and the Running Object Table\nDCOM and Running Objects"
+    ID_SYSTEM_VIRTUALMACHINES 
+                            "Hyper-V's VMs, WSL 2's VM, Windows Sandbox and containers: their state, CPU, memory and processes \nVirtual Machines and Containers"
     ID_OPTIONS_LEAKWATCH    "Watch every process for handles, private bytes, GDI or USER objects growing steadily over 10 minutes or more (the Leaks column, the leak alert rules)\nLeak Watch"
+    ID_OPTIONS_CLOSETOTRAY  "The window's close button hides the window in the tray instead of exiting (the tray icon brings it back; File > Exit exits)\nClose to Tray"
+    ID_OPTIONS_PROCESSRULES "Set priority, efficiency mode, affinity or CPU sets on processes as they start, by image name\nProcess Rules"
+    ID_PROCESS_ADDRULE      "Make a rule for the selected process's image: its priority, efficiency mode, affinity or CPU sets set whenever it starts\nAdd Process Rule"
+    ID_PANE_SELECTION       " "
+END
+
+STRINGTABLE
+BEGIN
     ID_OPTIONS_RECORDFROMSTARTUP 
                             "Record History, RPC/ALPC, Disk and network traffic from the start, so their tabs show what happened before they were opened\nRecord from Startup"
     ID_SYSTEM_FIREWALL      "Windows Defender Firewall's rules and profiles\nFirewall Rules"
     ID_VIEW_WSL             "Show the WSL distributions and their Linux processes\nWSL (Ctrl+Shift+W)"
     ID_VIEW_REGISTRY        "Show the registry operations of each process (needs elevation)\nRegistry (Ctrl+Shift+R)"
-    ID_VIEW_THREADS         "Show every thread of every process\nThreads (Ctrl+Shift+T)"
-    ID_VIEW_TIMELINE        "Show what ran when: a bar per process from its start to its exit\nTimeline (Ctrl+Shift+M)"
-    ID_TIMELINE_HIDETHROUGHOUT "Leave out the processes that ran through the whole time shown (Timeline tab)\nHide Running Throughout"
-    ID_TIMELINE_FIT         "Show the whole recording, following now (Timeline tab)\nFit"
-    ID_TIMELINE_GROUPBYPARENT "Order the processes as a tree: each one's children below it (Timeline tab)\nBy Parent"
-    ID_TIMELINE_GROUPBYUSER "Group the processes by the user they ran as (Timeline tab)\nBy User"
-    ID_THREADS_GROUPBYPROCESS "Group the threads under their processes, with each process's totals (Threads tab)\nGroup by Process"
-    ID_THREADS_EXPANDALL    "Show every process's threads (Threads tab)\nExpand All"
-    ID_THREADS_COLLAPSEALL  "Show only the processes (Threads tab)\nCollapse All"
-    ID_THREADS_TOGGLEGROUP  "Show or hide the process's threads (Threads tab)\nExpand or Collapse"
 END
 
 STRINGTABLE
 BEGIN
-    ID_SYSTEM_COMREGISTRATION 
-                            "The registered COM classes: where they run, their servers and signatures, and the per-user ones\nCOM Registration"
+    ID_TIMELINE_HIDETHROUGHOUT 
+                            "Leave out the processes that ran through the whole time shown (Timeline tab)\nHide Running Throughout"
+    ID_TIMELINE_FIT         "Show the whole recording, following now (Timeline tab)\nFit"
+    ID_SEARCH_NAME          "Search the web for the file's name (Options > Search Engine)\nSearch for the Name"
+    ID_SEARCH_HASH          "Search the web for the file's SHA-256 hash (Options > Search Engine)\nSearch for the Hash"
+    ID_SEARCHENGINE_GOOGLE  "Search Online uses Google\nGoogle"
+    ID_SEARCHENGINE_BING    "Search Online uses Bing\nBing"
+    ID_SEARCHENGINE_DUCKDUCKGO "Search Online uses DuckDuckGo\nDuckDuckGo"
+    ID_THREADS_GROUPBYPROCESS 
+                            "Group the threads under their processes, with each process's totals (Threads tab)\nGroup by Process"
+    ID_THREADS_EXPANDALL    "Show every process's threads (Threads tab)\nExpand All"
+    ID_THREADS_COLLAPSEALL  "Show only the processes (Threads tab)\nCollapse All"
+    ID_THREADS_TOGGLEGROUP  "Show or hide the process's threads (Threads tab)\nExpand or Collapse"
+    ID_TIMELINE_GROUPBYPARENT 
+                            "Order the processes as a tree: each one's children below it (Timeline tab)\nBy Parent"
+    ID_TIMELINE_GROUPBYUSER "Group the processes by the user they ran as (Timeline tab)\nBy User"
+    ID_PANE_UPDATES         "Updating"
+    ID_UPDATEINTERVAL_OTHER "Update at an interval of your own, from 0.1 to 60 seconds\nOther Update Interval"
 END
 
 STRINGTABLE
 BEGIN
     ID_OPTIONS_HIGHLIGHTING "How long new and exited items stay highlighted\nHighlighting"
-    ID_SYSTEM_DCOM          "The machine's DCOM settings and limits, the app IDs' security, the classes UAC elevates, DCOM's errors and the Running Object Table\nDCOM and Running Objects"
-    ID_SYSTEM_VIRTUALMACHINES "Hyper-V's VMs, WSL 2's VM, Windows Sandbox and containers: their state, CPU, memory and processes
-Virtual Machines and Containers"
-    ID_UPDATEINTERVAL_OTHER "Update at an interval of your own, from 0.1 to 60 seconds\nOther Update Interval"
-    ID_OPTIONS_HOTKEY       "A key that shows the window from any program\nGlobal Hotkey"
     ID_MEMORY_EMPTYWORKINGSETS 
                             "Trim every process's working set (needs elevation)\nEmpty Working Sets"
     ID_MEMORY_FLUSHMODIFIED "Write the modified pages out, making them standby (needs elevation)\nFlush Modified List"
@@ -2451,11 +2481,6 @@ BEGIN
     ID_VT_REPORT            "Open the file's VirusTotal report in the browser\nVirusTotal Report"
     ID_VT_CHECK             "Look the file's hash up on VirusTotal again\nCheck on VirusTotal"
     ID_VT_SUBMIT            "Upload the file to VirusTotal for analysis\nSubmit to VirusTotal"
-    ID_SEARCH_NAME          "Search the web for the file's name (Options > Search Engine)\nSearch for the Name"
-    ID_SEARCH_HASH          "Search the web for the file's SHA-256 hash (Options > Search Engine)\nSearch for the Hash"
-    ID_SEARCHENGINE_GOOGLE  "Search Online uses Google\nGoogle"
-    ID_SEARCHENGINE_BING    "Search Online uses Bing\nBing"
-    ID_SEARCHENGINE_DUCKDUCKGO "Search Online uses DuckDuckGo\nDuckDuckGo"
     ID_VIEW_POOLTAGS        "Show the kernel pools' usage by tag\nPool Tags (Ctrl+Shift+P)"
     ID_SYSTEM_LOGONSESSIONS "Show the system's logon sessions (other users' details need elevation)\nLogon Sessions"
     ID_VIEW_DISK            "Show the file I/O of each process (needs elevation)\nDisk (Ctrl+Shift+D)"
@@ -2466,8 +2491,6 @@ BEGIN
     ID_PANE_PROCESSES       "Processes: 00000"
     ID_PANE_CPU             "CPU: 100.0%  "
     ID_PANE_ELEVATION       "Standard User  "
-    ID_PANE_UPDATES         "Updating"
-    ID_PANE_SELECTION       " "
     ID_PROCESS_KILL         "Terminate the selected process\nKill Process"
     ID_PROCESS_SUSPEND      "Suspend all the threads of the selected process\nSuspend"
     ID_PROCESS_RESUME       "Resume the threads of the selected process\nResume"
@@ -2482,8 +2505,6 @@ BEGIN
     ID_PROCESS_MINIDUMP     "Write a minidump of the selected process (threads, modules, handles)\nMinidump"
     ID_PROCESS_FULLDUMP     "Write a dump of the selected process with all its memory\nFull Dump"
     ID_FIND_HANDLE          "Find the processes with a handle or a DLL whose name contains a text\nFind Handle or DLL"
-    ID_FIND_LOCKS           "Find the processes that have a file, or a folder's files, open, loaded or mapped\nWho's Locking a File"
-    ID_OPTIONS_EXPLORERLOCKS "Add Who's Locking to Explorer's menu for files and folders (for this user)\nWho's Locking in Explorer"
 END
 
 STRINGTABLE
@@ -2499,8 +2520,6 @@ END
 STRINGTABLE
 BEGIN
     ID_PROCESS_AFFINITY     "Choose the processors the selected process may run on\nSet Affinity"
-    ID_PROCESS_ADDRULE      "Make a rule for the selected process's image: its priority, efficiency mode, affinity or CPU sets set whenever it starts\nAdd Process Rule"
-    ID_OPTIONS_PROCESSRULES "Set priority, efficiency mode, affinity or CPU sets on processes as they start, by image name\nProcess Rules"
     ID_PROCESS_EFFICIENCY   "Run the selected process with low priority and power efficiency (EcoQoS), as Task Manager does\nEfficiency Mode"
     ID_VIEW_NETWORK         "Show the TCP connections and UDP endpoints of all processes\nNetwork"
     ID_VIEW_DRIVERS         "Show the driver services: kernel and file system drivers\nDrivers"
@@ -2510,7 +2529,6 @@ BEGIN
     ID_OPTIONS_TRAYICON     "Choose the icons in the notification area: CPU, I/O, commit charge, physical memory, network\nTray Icons"
     ID_OPTIONS_MINIMIZETOTRAY 
                             "Hide the window from the taskbar when it's minimized (the tray icon brings it back)\nMinimize to Tray"
-    ID_OPTIONS_CLOSETOTRAY  "The window's close button hides the window in the tray instead of exiting (the tray icon brings it back; File > Exit exits)\nClose to Tray"
     ID_OPTIONS_ALWAYSONTOP  "Keep the window above the other windows\nAlways on Top"
 END
 

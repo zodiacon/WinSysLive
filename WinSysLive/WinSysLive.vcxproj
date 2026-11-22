@@ -149,7 +149,7 @@
     <ResourceCompile>
       <Culture>0x0409</Culture>
       <AdditionalIncludeDirectories>..\wtlhelper\wtl;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions);SS_REALSIZECONTROL=0x40</PreprocessorDefinitions>
     </ResourceCompile>
     <Midl>
       <MkTypLibCompatible>false</MkTypLibCompatible>
@@ -184,7 +184,7 @@
     <ResourceCompile>
       <Culture>0x0409</Culture>
       <AdditionalIncludeDirectories>..\wtlhelper\wtl;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions);SS_REALSIZECONTROL=0x40</PreprocessorDefinitions>
     </ResourceCompile>
     <Midl>
       <MkTypLibCompatible>false</MkTypLibCompatible>
@@ -221,7 +221,7 @@
     <ResourceCompile>
       <Culture>0x0409</Culture>
       <AdditionalIncludeDirectories>..\wtlhelper\wtl;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions);SS_REALSIZECONTROL=0x40</PreprocessorDefinitions>
     </ResourceCompile>
     <Midl>
       <MkTypLibCompatible>false</MkTypLibCompatible>
@@ -257,7 +257,7 @@
     <ResourceCompile>
       <Culture>0x0409</Culture>
       <AdditionalIncludeDirectories>..\wtlhelper\wtl;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions);SS_REALSIZECONTROL=0x40</PreprocessorDefinitions>
     </ResourceCompile>
     <Midl>
       <MkTypLibCompatible>false</MkTypLibCompatible>
@@ -292,7 +292,7 @@
     <ResourceCompile>
       <Culture>0x0409</Culture>
       <AdditionalIncludeDirectories>..\wtlhelper\wtl;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions);SS_REALSIZECONTROL=0x40</PreprocessorDefinitions>
     </ResourceCompile>
     <Midl>
       <MkTypLibCompatible>false</MkTypLibCompatible>
@@ -326,7 +326,7 @@
     <ResourceCompile>
       <Culture>0x0409</Culture>
       <AdditionalIncludeDirectories>..\wtlhelper\wtl;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions);SS_REALSIZECONTROL=0x40</PreprocessorDefinitions>
     </ResourceCompile>
     <Midl>
       <MkTypLibCompatible>false</MkTypLibCompatible>
@@ -362,7 +362,7 @@
     <ResourceCompile>
       <Culture>0x0409</Culture>
       <AdditionalIncludeDirectories>..\wtlhelper\wtl;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions);SS_REALSIZECONTROL=0x40</PreprocessorDefinitions>
     </ResourceCompile>
     <Midl>
       <MkTypLibCompatible>false</MkTypLibCompatible>
@@ -708,11 +708,14 @@
   </ItemGroup>
   <ItemGroup>
     <Image Include="res\autoruns.ico" />
+    <Image Include="res\callback.ico" />
+    <Image Include="res\Certificates.ico" />
     <Image Include="res\chart.ico" />
     <Image Include="res\color_wheel.ico" />
     <Image Include="res\cpu.ico" />
     <Image Include="res\delete.ico" />
     <Image Include="res\copy.ico" />
+    <Image Include="res\Filter.ico" />
     <Image Include="res\Harddisk.ico" />
     <Image Include="res\image.ico" />
     <Image Include="res\data.ico" />
@@ -764,6 +767,7 @@
     <Image Include="res\DLL-unloaded.ico" />
     <Image Include="res\Firewall.ico" />
     <Image Include="res\package.ico" />
+    <Image Include="res\VirtualMachine.ico" />
     <Image Include="res\wsl.ico" />
     <Image Include="res\Registry.ico" />
     <Image Include="res\COM.ico" />
@@ -823,4 +827,4 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
-</Project>
+</Project>

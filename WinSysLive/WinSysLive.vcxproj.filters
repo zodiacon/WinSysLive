@@ -1202,8 +1202,20 @@
     <Image Include="res\autoruns.ico">
       <Filter>Resource Files\Icons</Filter>
     </Image>
+    <Image Include="res\callback.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
+    <Image Include="res\Certificates.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
+    <Image Include="res\Filter.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
+    <Image Include="res\VirtualMachine.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
   </ItemGroup>
   <ItemGroup>
     <Text Include="res\pooltag.txt" />
   </ItemGroup>
-</Project>
+</Project>
