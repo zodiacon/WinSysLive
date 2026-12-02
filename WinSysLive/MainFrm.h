@@ -342,7 +342,7 @@ private:
 		UINT Icon;
 		PCWSTR Key;	// in the Tabs setting; must not change
 	};
-	// one entry per tab, in the View menu's order; each command also needs a COMMAND_ID_HANDLER for OnViewTab. Only
+	// one entry per tab, in the Details menu's order; each command also needs a COMMAND_ID_HANDLER for OnViewTab. Only
 	// Processes is always open; the others are opened and closed (the Tabs setting has the open ones, in tab order)
 	static constexpr TabInfo s_Tabs[] = {
 		{ TabType::Processes, ID_VIEW_PROCESSES, IDI_PROCESSES, L"Processes" },
@@ -383,7 +383,7 @@ private:
 	void CloseTab(int page);
 	// before a page is removed: the frame stops talking to its view
 	void ForgetView(int page);
-	// the View menu's and the toolbar's check marks: the open tabs
+	// the Details menu's and the toolbar's check marks: the open tabs
 	void UpdateTabCommands();
 	// the open tabs, in tab order, into the Tabs setting
 	void SaveTabs();

@@ -59,7 +59,7 @@ downloaded from a symbol server.
 
 ## The main window
 
-The window holds tabs. **Processes** is always open; the others open and close from the **View** menu (or the toolbar's
+The window holds tabs. **Processes** is always open; the others open and close from the **Details** menu (or the toolbar's
 buttons, or their shortcuts): choosing a closed tab opens it, choosing an open tab that isn't active activates it, and
 choosing the active tab closes it. A tab's close button closes it too. Drag tabs to reorder them. The open tabs, their
 order and the active one are remembered.

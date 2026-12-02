@@ -134,7 +134,7 @@ namespace {
 		{ 0 },
 		{ ID_FIND_WINDOW, IDI_TARGET },	// dragged onto a window, not clicked (CWindowFinder)
 		{ 0 },
-		// the tabs, as their View menu commands (checked: open); in CMainFrame::s_Tabs order
+		// the tabs, as their Details menu commands (checked: open); in CMainFrame::s_Tabs order
 		{ ID_VIEW_PROCESSES, IDI_PROCESSES, BTNS_CHECK },
 		{ ID_VIEW_THREADS, IDI_THREADS, BTNS_CHECK },
 		{ ID_VIEW_SERVICES, IDI_SERVICES, BTNS_CHECK },

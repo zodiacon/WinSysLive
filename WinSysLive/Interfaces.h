@@ -3,7 +3,7 @@
 #include "ProcessInfoEx.h"
 #include "IconSource.h"
 
-// Order matters: tabs are created in this order, and View menu commands map to it (see CMainFrame::s_Tabs)
+// Order matters: tabs are created in this order, and Details menu commands map to it (see CMainFrame::s_Tabs)
 enum class TabType {
 	Processes,
 	Services,
