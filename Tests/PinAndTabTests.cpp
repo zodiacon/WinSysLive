@@ -84,6 +84,9 @@ TEST(ClosedTabs_SkipsOpen) {
 	CHECK_EQ(closed.GetCount(), size_t(0));
 
 	closed.Push(Tab::Network, 2);
+	// Go Back opening it finds its place
+	CHECK(closed.FindPage(Tab::Network) == std::optional<int>(2));
+	CHECK(!closed.FindPage(Tab::Disk));
 	CHECK(!closed.CanPop(open));
 	CHECK(!closed.Pop(open, entry));
 }

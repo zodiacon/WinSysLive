@@ -53,6 +53,9 @@ public:
 	// the Drivers tab: the driver service whose image is the file
 	bool ShowDriver(std::wstring const& path) override;
 	bool ShowService(std::wstring const& name) override;
+	// Go Back and Go Forward: the selected service's (or driver's) name
+	std::wstring GetNavigationKey() const override;
+	void ShowNavigationKey(std::wstring const& key) override;
 
 	// CVirtualListView
 	CString GetColumnText(HWND, int row, int col) const;
@@ -172,6 +175,8 @@ private:
 	int CompareServices(ServiceItem& s1, ServiceItem& s2, Column column) const;
 	ServiceItem* GetSelectedService() const;
 	void SelectService(std::wstring const& name);
+	// selects the service by name, clearing a filter that hides it, and scrolls to it; false if there's none
+	bool Reveal(std::wstring const& name);
 	bool Control(WinSys::ServiceAccessMask access, PCWSTR operation, std::function<bool(WinSys::Service&)> const& action);
 	void ShowError(PCWSTR operation, DWORD error) const;
 

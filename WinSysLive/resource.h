@@ -840,6 +840,8 @@
 #define IDI_COM_SERVER                  353
 #define IDI_COM_SERVICE                 354
 #define IDI_CALLBACK                    357
+#define IDI_BACK                        368
+#define IDI_FORWARD                     369
 #define IDI_FILTER                      358
 #define IDI_CERTIFICATES                359
 #define IDC_CR_FILTER                   1495
@@ -971,6 +973,8 @@
 #define ID_TAB_CLOSE                    33087
 #define ID_TAB_REOPEN                   33088
 #define ID_PROCESS_PIN                  33089
+#define ID_NAV_BACK                     33090
+#define ID_NAV_FORWARD                  33091
 #define IDC_PCOLOR_ENABLE1              1616
 #define IDC_PCOLOR_ENABLE2              1617
 #define IDC_PCOLOR_ENABLE3              1618
@@ -1024,8 +1028,8 @@
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        368
-#define _APS_NEXT_COMMAND_VALUE         33090
+#define _APS_NEXT_RESOURCE_VALUE        370
+#define _APS_NEXT_COMMAND_VALUE         33092
 #define _APS_NEXT_CONTROL_VALUE         1664
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

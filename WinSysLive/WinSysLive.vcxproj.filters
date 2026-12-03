@@ -506,6 +506,9 @@
     <ClInclude Include="ClosedTabs.h">
       <Filter>Helpers</Filter>
     </ClInclude>
+    <ClInclude Include="NavigationHistory.h">
+      <Filter>Helpers</Filter>
+    </ClInclude>
     <ClInclude Include="BarFont.h">
       <Filter>Helpers</Filter>
     </ClInclude>
@@ -1221,6 +1224,12 @@
       <Filter>Resource Files\Icons</Filter>
     </Image>
     <Image Include="res\callback.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
+    <Image Include="res\Back.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
+    <Image Include="res\Forward.ico">
       <Filter>Resource Files\Icons</Filter>
     </Image>
     <Image Include="res\Certificates.ico">

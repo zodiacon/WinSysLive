@@ -11,6 +11,7 @@
 #include <TabViewHelper.h>
 #include "Interfaces.h"
 #include "ClosedTabs.h"
+#include "NavigationHistory.h"
 #include "FindHandleDlg.h"
 #include "TrayIcons.h"
 #include "ProcessRuleRunner.h"
@@ -85,6 +86,7 @@ public:
 		MESSAGE_HANDLER(WM_SETTINGCHANGE, OnSettingChange)
 		NOTIFY_CODE_HANDLER(TBVN_PAGEACTIVATED, OnPageActivated)
 		NOTIFY_CODE_HANDLER(TBVN_TABCLOSEBTN, OnTabClose)
+		MESSAGE_HANDLER(WM_APPCOMMAND, OnAppCommand)
 		NOTIFY_CODE_HANDLER(TTN_GETDISPINFOW, OnToolTipText)
 		NOTIFY_CODE_HANDLER(NM_CLICK, OnStatusBarClick)
 		COMMAND_ID_HANDLER(ID_APP_EXIT, OnFileExit)
@@ -122,6 +124,8 @@ public:
 		COMMAND_ID_HANDLER(ID_VIEW_EVENTS, OnViewTab)
 		COMMAND_ID_HANDLER(ID_TAB_CLOSE, OnCloseTab)
 		COMMAND_ID_HANDLER(ID_TAB_REOPEN, OnReopenTab)
+		COMMAND_ID_HANDLER(ID_NAV_BACK, OnNavigate)
+		COMMAND_ID_HANDLER(ID_NAV_FORWARD, OnNavigate)
 		COMMAND_ID_HANDLER(ID_APP_ABOUT, OnAppAbout)
 		COMMAND_RANGE_HANDLER(ID_THEME_LIGHT, ID_THEME_SYSTEM, OnTheme)
 		COMMAND_ID_HANDLER(ID_OPTIONS_FONT, OnFont)
@@ -206,6 +210,10 @@ public:
 	LRESULT OnCloseTab(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	// Details > Reopen Closed Tab (Ctrl+Shift+F4): the last tab closed that isn't open again, where it was
 	LRESULT OnReopenTab(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
+	// Details > Go Back (Alt+Left) and Go Forward (Alt+Right)
+	LRESULT OnNavigate(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
+	// the mouse's back and forward buttons (a child's DefWindowProc passes WM_APPCOMMAND up to the frame)
+	LRESULT OnAppCommand(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
 	LRESULT OnToolTipText(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
 	LRESULT OnFileExit(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnRun(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
@@ -483,6 +491,20 @@ private:
 	std::unordered_map<std::wstring, int> m_ProcessIcons;	// image path (lowercase) to image list index
 	std::vector<OpenView> m_Views;	// the open tabs' views, in no particular order
 	ClosedTabs<TabType> m_ClosedTabs;	// for Reopen Closed Tab (ForgetView adds them); not saved
+
+	// where the window is, for Go Back and Go Forward: the active tab and what's selected in it (IView::GetNavigationKey)
+	struct Place {
+		TabType Tab;
+		std::wstring Key;
+		bool operator==(Place const&) const = default;
+	};
+	NavigationHistory<Place> m_History;	// not saved
+	std::optional<Place> CurrentPlace() const;
+	// a Go to: runs it, and records where the window was if it went elsewhere. A Go to from a dialog runs as the dialog
+	// closes: the place recorded is the window's under the dialog, and going back doesn't open the dialog again
+	void Jump(std::function<void()> const& go);
+	void Navigate(bool back);
+	void UpdateNavCommands();
 	IView* m_ActiveView{ nullptr };
 	bool m_Started{ false };	// OnCreate is done: a view opened from now on gets the theme and font itself
 	std::wstring m_TipText;	// a toolbar tooltip from the active view (OnToolTipText)

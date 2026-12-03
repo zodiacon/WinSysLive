@@ -110,6 +110,11 @@ struct IView abstract {
 	// the Object Manager tab: opens the directory (or the directory of the object) at an object namespace path; false if
 	// the tab can't (it reports why in the status line)
 	virtual bool ShowObjectPath(std::wstring const& /*path*/) { return false; }
+	// Details > Go Back and Go Forward: what's selected, as a key the view takes back in ShowNavigationKey (a PID, a
+	// service's name, a path); empty: the tab only
+	virtual std::wstring GetNavigationKey() const { return {}; }
+	// selects what the key names again, as Go to would (a filter that hides it is cleared); nothing if it's gone
+	virtual void ShowNavigationKey(std::wstring const& /*key*/) {}
 	// the rows of the tab's own data the command palette's search may find, while it's open (the Events tab's events)
 	virtual void GetSearchEntries(std::vector<SearchEntry>& /*entries*/) const {}
 	// selects the row of an entry it gave (after the frame activated the tab), clearing a filter that hides it; false if

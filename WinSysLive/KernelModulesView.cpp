@@ -353,6 +353,15 @@ bool CKernelModulesView::OnRightClickList(HWND, int row, int, POINT const& pt) {
 	return true;
 }
 
+std::wstring CKernelModulesView::GetNavigationKey() const {
+	auto row = GetSelected();
+	return row && !row->Unloaded ? row->Module.Path : std::wstring();
+}
+
+void CKernelModulesView::ShowNavigationKey(std::wstring const& key) {
+	ShowKernelModule(key);
+}
+
 bool CKernelModulesView::ShowKernelModule(std::wstring const& path) {
 	auto loaded = std::ranges::find_if(m_All, [&](auto& row) { return !row.Unloaded && ::_wcsicmp(row.Module.Path.c_str(), path.c_str()) == 0; });
 	if (loaded == m_All.end())

@@ -659,6 +659,17 @@ void CProcessesView::OnThemeChanged(bool dark) {
 	m_Tree.Invalidate();
 }
 
+std::wstring CProcessesView::GetNavigationKey() const {
+	auto item = GetSelectedProcess();
+	return item && !item->Terminated ? std::to_wstring(item->Process->Id) : std::wstring();
+}
+
+void CProcessesView::ShowNavigationKey(std::wstring const& key) {
+	// a process that exited since is gone (ShowProcess does nothing), or its PID now someone else's
+	if (auto pid = (uint32_t)std::wcstoul(key.c_str(), nullptr, 10); pid || key == L"0")
+		ShowProcess(pid);
+}
+
 void CProcessesView::ShowProcess(uint32_t pid) {
 	auto process = Frame()->GetProcessManager().GetProcessById(pid);
 	if (!process)

@@ -556,6 +556,7 @@
     <ClInclude Include="FilterQuery.h" />
     <ClInclude Include="PinnedProcesses.h" />
     <ClInclude Include="ClosedTabs.h" />
+    <ClInclude Include="NavigationHistory.h" />
     <ClInclude Include="BarFont.h" />
     <ClInclude Include="DpiLayout.h" />
     <ClInclude Include="RunDlg.h" />
@@ -714,6 +715,8 @@
   <ItemGroup>
     <Image Include="res\autoruns.ico" />
     <Image Include="res\callback.ico" />
+    <Image Include="res\Back.ico" />
+    <Image Include="res\Forward.ico" />
     <Image Include="res\Certificates.ico" />
     <Image Include="res\chart.ico" />
     <Image Include="res\color_wheel.ico" />

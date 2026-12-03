@@ -507,6 +507,16 @@ LRESULT CObjectManagerView::OnGoToTarget(WORD /*wNotifyCode*/, WORD /*wID*/, HWN
 	return 0;
 }
 
+std::wstring CObjectManagerView::GetNavigationKey() const {
+	if (auto row = GetSelected())
+		return WinSys::ObjectNamespace::Join(m_Path, row->Name);
+	return m_Path;
+}
+
+void CObjectManagerView::ShowNavigationKey(std::wstring const& key) {
+	GoToTarget(key);
+}
+
 bool CObjectManagerView::ShowObjectPath(std::wstring const& path) {
 	// as a symbolic link's target: the deepest directory on the path, and the object in it
 	GoToTarget(path);

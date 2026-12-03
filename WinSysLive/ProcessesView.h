@@ -51,6 +51,9 @@ public:
 	void OnDpiChanged(UINT dpi) override;
 	void OnProcessColorsChanged() override;
 	void ShowProcess(uint32_t pid) override;
+	// Go Back and Go Forward: the selected process's PID
+	std::wstring GetNavigationKey() const override;
+	void ShowNavigationKey(std::wstring const& key) override;
 	void OnFrameIdle() override;
 	std::wstring GetCommandTip(UINT id) const override;
 	// CFrameWindowImpl's, which it calls on WM_SIZE; then the rebar's bands

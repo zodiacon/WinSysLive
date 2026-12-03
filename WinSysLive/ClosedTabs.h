@@ -2,6 +2,7 @@
 
 #include <vector>
 #include <algorithm>
+#include <optional>
 
 // The tabs closed most recently, for Details > Reopen Closed Tab: each with the place it had among the tabs. A tab
 // closed again moves to the top; the oldest go past Max.
@@ -36,6 +37,12 @@ public:
 	template<typename IsOpen>
 	bool CanPop(IsOpen isOpen) const {
 		return std::ranges::any_of(m_Entries, [&](auto& e) { return !isOpen(e.Tab); });
+	}
+
+	// where the tab was when it closed last, if it's in the list (Go Back opening it again puts it there)
+	std::optional<int> FindPage(Type tab) const {
+		auto it = std::ranges::find(m_Entries, tab, &Entry::Tab);
+		return it == m_Entries.end() ? std::nullopt : std::optional<int>(it->Page);
 	}
 
 	size_t GetCount() const {

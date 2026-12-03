@@ -691,9 +691,7 @@ std::wstring CServicesView::DriverPath(ServiceItem& item) const {
 	return config ? WinSys::KernelModules::DriverImagePath(item.Info.GetName(), config->BinaryPathName) : std::wstring();
 }
 
-bool CServicesView::ShowService(std::wstring const& name) {
-	if (m_Kind != Kind::Services)
-		return false;
+bool CServicesView::Reveal(std::wstring const& name) {
 	auto it = std::ranges::find_if(m_All, [&](auto& item) { return ::_wcsicmp(item->Info.GetName().c_str(), name.c_str()) == 0; });
 	if (it == m_All.end())
 		return false;
@@ -707,6 +705,19 @@ bool CServicesView::ShowService(std::wstring const& name) {
 	return true;
 }
 
+bool CServicesView::ShowService(std::wstring const& name) {
+	return m_Kind == Kind::Services && Reveal(name);
+}
+
+std::wstring CServicesView::GetNavigationKey() const {
+	auto item = GetSelectedService();
+	return item ? item->Info.GetName() : std::wstring();
+}
+
+void CServicesView::ShowNavigationKey(std::wstring const& key) {
+	Reveal(key);
+}
+
 bool CServicesView::ShowDriver(std::wstring const& path) {
 	if (m_Kind != Kind::Drivers)
 		return false;
@@ -714,15 +725,7 @@ bool CServicesView::ShowDriver(std::wstring const& path) {
 	auto it = std::ranges::find_if(m_All, [&](auto& item) { return ::_wcsicmp(DriverPath(*item).c_str(), path.c_str()) == 0; });
 	if (it == m_All.end())
 		return false;
-	auto name = (*it)->Info.GetName();
-	// a filter that hides it goes
-	if (!Matches(**it))
-		m_Filter.Clear();
-	SelectService(name);
-	if (int selected = m_List.GetSelectedIndex(); selected >= 0)
-		m_List.EnsureVisible(selected, FALSE);
-	m_List.SetFocus();
-	return true;
+	return Reveal((*it)->Info.GetName());
 }
 
 LRESULT CServicesView::OnImageDetails(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {

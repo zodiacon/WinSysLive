@@ -40,6 +40,9 @@ public:
 	void OnFontChanged(HFONT font) override;
 	void OnFrameIdle() override;
 	bool ShowObjectPath(std::wstring const& path) override;
+	// Go Back and Go Forward: the selected object's path, or the directory's
+	std::wstring GetNavigationKey() const override;
+	void ShowNavigationKey(std::wstring const& key) override;
 	void SaveSettings() override;
 	// the frame's image list has the new DPI's size: the rows take its height
 	void OnDpiChanged(UINT /*dpi*/) override;

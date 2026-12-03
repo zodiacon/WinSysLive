@@ -102,6 +102,7 @@
     <ClCompile Include="FilterTests.cpp" />
     <ClCompile Include="ListMenuTests.cpp" />
     <ClCompile Include="PinAndTabTests.cpp" />
+    <ClCompile Include="NavigationTests.cpp" />
     <ClCompile Include="OptionsTests.cpp" />
     <ClCompile Include="BarFontTests.cpp" />
     <!-- the app's (its #include "pch.h" takes this project's precompiled header, which is the app's pch) -->

@@ -37,6 +37,9 @@ public:
 	void OnRefresh(bool active) override;
 	void OnFontChanged(HFONT font) override;
 	bool ShowKernelModule(std::wstring const& path) override;
+	// Go Back and Go Forward: the selected (loaded) module's path
+	std::wstring GetNavigationKey() const override;
+	void ShowNavigationKey(std::wstring const& key) override;
 	void SaveSettings() override {
 		SaveColumns();
 	}

@@ -137,6 +137,9 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "&Close Tab\tCtrl+W",           ID_TAB_CLOSE
         MENUITEM "Reopen Closed Ta&b\tCtrl+Shift+F4", ID_TAB_REOPEN
+        MENUITEM SEPARATOR
+        MENUITEM "&Go Back\tAlt+Left",          ID_NAV_BACK
+        MENUITEM "Go &Forward\tAlt+Right",      ID_NAV_FORWARD
     END
     POPUP "&Process"
     BEGIN
@@ -482,6 +485,10 @@ IDI_EVENT               ICON                    "res\\event.ico"
 IDI_KEY                 ICON                    "res\\key.ico"
 
 IDI_CALLBACK            ICON                    "res\\callback.ico"
+
+IDI_BACK                ICON                    "res\\Back.ico"
+
+IDI_FORWARD             ICON                    "res\\Forward.ico"
 
 IDI_FILTER              ICON                    "res\\Filter.ico"
 
@@ -1970,6 +1977,8 @@ BEGIN
     "W",            ID_TAB_CLOSE,           VIRTKEY, CONTROL
     VK_F4,          ID_TAB_CLOSE,           VIRTKEY, CONTROL
     VK_F4,          ID_TAB_REOPEN,          VIRTKEY, SHIFT, CONTROL
+    VK_LEFT,        ID_NAV_BACK,            VIRTKEY, ALT
+    VK_RIGHT,       ID_NAV_FORWARD,         VIRTKEY, ALT
     "R",            ID_VIEW_REGISTRY,       VIRTKEY, SHIFT, CONTROL
     "T",            ID_VIEW_THREADS,        VIRTKEY, SHIFT, CONTROL
     "M",            ID_VIEW_TIMELINE,       VIRTKEY, SHIFT, CONTROL
@@ -2414,6 +2423,8 @@ BEGIN
     ID_OPTIONS_LEAKWATCH    "Watch every process for handles, private bytes, GDI or USER objects growing steadily over 10 minutes or more (the Leaks column, the leak alert rules)\nLeak Watch"
     ID_OPTIONS_CLOSETOTRAY  "The window's close button hides the window in the tray instead of exiting (the tray icon brings it back; File > Exit exits)\nClose to Tray"
     ID_OPTIONS_PROCESSRULES "Set priority, efficiency mode, affinity or CPU sets on processes as they start, by image name\nProcess Rules"
+    ID_NAV_BACK             "Go back to where the window was before the last Go to (the tab and what was selected)\nGo Back"
+    ID_NAV_FORWARD          "Go forward again to where Go Back came from\nGo Forward"
     ID_TAB_CLOSE            "Close the active tab (Processes stays open)\nClose Tab"
     ID_TAB_REOPEN           "Open the tab closed last again, in its place\nReopen Closed Tab"
     ID_PROCESS_PIN          "Keep the processes with the selected one's image name at the top of the list, whatever the sort, the filter or Hide Processes (remembered)\nPin to Top"

@@ -66,6 +66,13 @@ Ctrl+F4) for the active tab. **Details > Reopen Closed Tab** (Ctrl+Shift+F4) ope
 again for the one before it (up to 20, while the window is open; a tab opened again meanwhile is passed over). Drag
 tabs to reorder them. The open tabs, their order and the active one are remembered.
 
+**Details > Go Back** (Alt+Left, the toolbar's left arrow, or the mouse's back button) returns to where the window was before the last **Go to**
+(Go to Process, Go to Kernel Module, Go to Driver, Go to Service, an object's path, a search result): the tab, and in the
+Processes, Services, Drivers, Kernel Modules and Object Manager tabs what was selected. **Go Forward** (Alt+Right, the
+toolbar's right arrow, or the mouse's forward button) goes where Back came from; a new Go to clears it. Choosing a tab yourself isn't a Go to. A Go to
+from a dialog closes the dialog: Back returns to the tab under it, not to the dialog. A tab closed since opens again;
+something that's gone (an exited process) leaves just the tab. The history lasts while the window is open.
+
 Everything refreshes together at the **update interval** (View > Update Interval: 0.5, 1, 2 or 5 seconds, or **Other...** for
 an interval of your own, from 0.1 to 60 seconds, such as 0.25 or 10).
 **View > Pause Updates** (Space) stops refreshing; **View > Refresh** (F5) refreshes once.
@@ -612,6 +619,7 @@ When installed with WinGet, update with `winget upgrade ScorpioSoftware.WinSysLi
 | Ctrl+Shift+A / E / L / W / R | Autoruns, Devices, Event Log, WSL, Registry |
 | Ctrl+W, Ctrl+F4 | Close the active tab |
 | Ctrl+Shift+F4 | Reopen the tab closed last |
+| Alt+Left, Alt+Right | Go back, go forward (after Go to) |
 | Ctrl+Q | Command palette |
 | Ctrl+Shift+Q | Search |
 | Ctrl+Shift+N | Snapshots |

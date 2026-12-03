@@ -125,6 +125,9 @@ namespace {
 
 	// commands that belong to a view (process tree, kill) are routed to the active view; views enable them
 	const ToolBarButtonInfo s_ToolBarButtons[] = {
+		{ ID_NAV_BACK, IDI_BACK },	// Details > Go Back and Go Forward (enabled by UpdateNavCommands)
+		{ ID_NAV_FORWARD, IDI_FORWARD },
+		{ 0 },
 		{ ID_VIEW_PAUSE, IDI_PAUSE },
 		{ ID_VIEW_REFRESH, IDI_REFRESH },
 		{ 0 },
@@ -1061,6 +1064,9 @@ void CMainFrame::InitMenu(HMENU hMenu) {
 		{ ID_FILE_SNAPSHOTS, IDI_SNAPSHOT },
 		{ ID_EDIT_COPY, IDI_COPY },
 		{ ID_OPTIONS_ALWAYSONTOP, IDI_PIN },
+		{ ID_OPTIONS_PROCESSCOLORS, IDI_GRAPHICS },	// res\color_wheel.ico
+		{ ID_NAV_BACK, IDI_BACK },
+		{ ID_NAV_FORWARD, IDI_FORWARD },
 	};
 	for (auto& tab : s_Tabs)
 		commands.push_back({ (int)tab.CommandId, (int)tab.Icon });
@@ -1191,6 +1197,7 @@ void CMainFrame::CreateTabs() {
 	int active = AppSettings::Get().ActiveTab();
 	m_Tabs.SetActivePage(active >= 0 && active < m_Tabs.GetPageCount() ? active : 0);
 	UpdateTabCommands();
+	UpdateNavCommands();
 }
 
 CMainFrame::TabInfo const* CMainFrame::FindTab(TabType type) {
@@ -1979,8 +1986,10 @@ LRESULT CMainFrame::OnCommandPalette(WORD /*wNotifyCode*/, WORD wID, HWND /*hWnd
 		auto type = open->Type;
 		for (auto& e : entries)
 			processes.push_back({ e.Name, e.Kind, e.Detail, e.Image, [this, type, key = e.Key] {
-				if (auto view = ActivateTab(type); view && !view->ShowSearchEntry(key))
-					AtlMessageBox(m_hWnd, L"It isn't there anymore.", IDR_MAINFRAME, MB_ICONINFORMATION);
+				Jump([&] {
+					if (auto view = ActivateTab(type); view && !view->ShowSearchEntry(key))
+						AtlMessageBox(m_hWnd, L"It isn't there anymore.", IDR_MAINFRAME, MB_ICONINFORMATION);
+					});
 				} });
 	}
 	// the processes' names, for the connections the loader reads
@@ -2372,8 +2381,67 @@ IView* CMainFrame::ActivateTab(TabType type) {
 }
 
 void CMainFrame::GoToKernelModule(std::wstring const& path) {
-	if (auto view = ActivateTab(TabType::KernelModules); view && !view->ShowKernelModule(path))
-		AtlMessageBox(m_hWnd, std::format(L"{} isn't loaded.", path).c_str(), IDR_MAINFRAME, MB_ICONINFORMATION);
+	Jump([&] {
+		if (auto view = ActivateTab(TabType::KernelModules); view && !view->ShowKernelModule(path))
+			AtlMessageBox(m_hWnd, std::format(L"{} isn't loaded.", path).c_str(), IDR_MAINFRAME, MB_ICONINFORMATION);
+		});
+}
+
+std::optional<CMainFrame::Place> CMainFrame::CurrentPlace() const {
+	auto v = GetPageView(m_Tabs.GetActivePage());
+	if (!v || !v->View)
+		return std::nullopt;
+	return Place{ v->Type, v->View->GetNavigationKey() };
+}
+
+void CMainFrame::Jump(std::function<void()> const& go) {
+	auto from = CurrentPlace();
+	go();
+	// a Go to that found nothing (a message box said so) may have stayed where it was
+	if (auto to = CurrentPlace(); from && !(to && *to == *from))
+		m_History.Jumped(*from);
+	UpdateNavCommands();
+}
+
+void CMainFrame::Navigate(bool back) {
+	auto current = CurrentPlace();
+	if (!current)
+		return;
+	auto place = back ? m_History.Back(*current) : m_History.Forward(*current);
+	if (place) {
+		// a closed tab opens again (where it was, if Reopen Closed Tab knows); what was selected may be gone, and then
+		// the tab is all there is
+		IView* view = nullptr;
+		if (FindPage(place->Tab) < 0) {
+			view = OpenTab(place->Tab, m_ClosedTabs.FindPage(place->Tab).value_or(-1));
+			UpdateTabCommands();
+			SaveTabs();
+		}
+		else
+			view = ActivateTab(place->Tab);
+		if (view && !place->Key.empty())
+			view->ShowNavigationKey(place->Key);
+	}
+	UpdateNavCommands();
+}
+
+void CMainFrame::UpdateNavCommands() {
+	UIEnable(ID_NAV_BACK, m_History.CanGoBack());
+	UIEnable(ID_NAV_FORWARD, m_History.CanGoForward());
+}
+
+LRESULT CMainFrame::OnNavigate(WORD /*wNotifyCode*/, WORD id, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+	Navigate(id == ID_NAV_BACK);
+	return 0;
+}
+
+LRESULT CMainFrame::OnAppCommand(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& bHandled) {
+	switch (GET_APPCOMMAND_LPARAM(lParam)) {
+		case APPCOMMAND_BROWSER_BACKWARD: Navigate(true); return TRUE;
+		case APPCOMMAND_BROWSER_FORWARD: Navigate(false); return TRUE;
+	}
+	bHandled = FALSE;
+	return 0;
 }
 
 LRESULT CMainFrame::OnOpenPEFile(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
@@ -2394,8 +2462,10 @@ LRESULT CMainFrame::OnShowObjectPath(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lP
 	if (IsIconic())
 		ShowWindow(SW_RESTORE);
 	SetForegroundWindow(m_hWnd);
-	if (auto view = ActivateTab(TabType::ObjectManager))
-		view->ShowObjectPath(*path);
+	Jump([&] {
+		if (auto view = ActivateTab(TabType::ObjectManager))
+			view->ShowObjectPath(*path);
+		});
 	return 0;
 }
 
@@ -2428,8 +2498,10 @@ LRESULT CMainFrame::OnDropFiles(UINT /*uMsg*/, WPARAM wParam, LPARAM /*lParam*/,
 }
 
 void CMainFrame::GoToService(std::wstring const& name) {
-	if (auto view = ActivateTab(TabType::Services); view && !view->ShowService(name))
-		AtlMessageBox(m_hWnd, std::format(L"There's no service {}.", name).c_str(), IDR_MAINFRAME, MB_ICONINFORMATION);
+	Jump([&] {
+		if (auto view = ActivateTab(TabType::Services); view && !view->ShowService(name))
+			AtlMessageBox(m_hWnd, std::format(L"There's no service {}.", name).c_str(), IDR_MAINFRAME, MB_ICONINFORMATION);
+		});
 }
 
 void CMainFrame::ShowDevice(WinSys::DeviceInfo device) {
@@ -2439,8 +2511,10 @@ void CMainFrame::ShowDevice(WinSys::DeviceInfo device) {
 }
 
 void CMainFrame::GoToDriver(std::wstring const& path) {
-	if (auto view = ActivateTab(TabType::Drivers); view && !view->ShowDriver(path))
-		AtlMessageBox(m_hWnd, std::format(L"No driver service has {} as its image.", path).c_str(), IDR_MAINFRAME, MB_ICONINFORMATION);
+	Jump([&] {
+		if (auto view = ActivateTab(TabType::Drivers); view && !view->ShowDriver(path))
+			AtlMessageBox(m_hWnd, std::format(L"No driver service has {} as its image.", path).c_str(), IDR_MAINFRAME, MB_ICONINFORMATION);
+		});
 }
 
 void CMainFrame::OnFinderHover(HWND hWnd) {
@@ -2480,6 +2554,8 @@ void CMainFrame::OnWindowFound(HWND hWnd) {
 }
 
 void CMainFrame::GoToProcess(uint32_t pid) {
-	if (auto view = ActivateTab(TabType::Processes))
-		view->ShowProcess(pid);
+	Jump([&] {
+		if (auto view = ActivateTab(TabType::Processes))
+			view->ShowProcess(pid);
+		});
 }
