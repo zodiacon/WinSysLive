@@ -191,14 +191,8 @@ std::wstring CIpcView::GetText(Row const& row, Column column) const {
 }
 
 bool CIpcView::Matches(Row const& row) const {
-	auto& filter = m_Filter.GetText();
-	if (filter.empty())
-		return true;
-	for (auto column : { Column::Client, Column::ClientPid, Column::Server, Column::ServerPid, Column::ComServer, Column::Kind,
-		Column::Interface, Column::Endpoint, Column::Protocol })
-		if (CFilterBox::Contains(GetText(row, column), filter))
-			return true;
-	return false;
+	return m_Filter.GetQuery().Matches({ Column::Client, Column::ClientPid, Column::Server, Column::ServerPid, Column::ComServer, Column::Kind, Column::Interface, Column::Endpoint, Column::Protocol },
+		[](Column column) { return s_Columns[(int)column].Name; }, [&](Column column) { return GetText(row, column); });
 }
 
 std::wstring CIpcView::GetSelectedKey() const {

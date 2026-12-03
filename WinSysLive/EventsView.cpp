@@ -472,17 +472,26 @@ bool CEventsView::Matches(EventLogEntry const& e) const {
 	// "id:" tokens choose IDs, the rest is text (EventFilter)
 	if (!m_ParsedFilter.MatchesId(e.EventId))
 		return false;
-	auto& filter = m_ParsedFilter.Text;
-	if (filter.empty())
+	if (m_TextQuery.IsEmpty())
 		return true;
-	return CFilterBox::Contains(e.Provider, filter) || CFilterBox::Contains(e.Message, filter) || CFilterBox::Contains(e.Channel, filter)
-		|| CFilterBox::Contains(std::wstring(EventLog::LevelText(e)), filter) || CFilterBox::Contains(Details(e), filter)
-		|| CFilterBox::Contains(std::to_wstring(e.EventId), filter) || CFilterBox::Contains(ProcessName(e), filter);
+	return m_TextQuery.Matches({ Column::Source, Column::Message, Column::Log, Column::Level, Column::Details, Column::EventId,
+		Column::Process }, [](Column column) { return s_Columns[(int)column].Name; }, [&](Column column) -> std::wstring {
+			switch (column) {
+				case Column::Source: return e.Provider;
+				case Column::Message: return e.Message;
+				case Column::Log: return e.Channel;
+				case Column::Level: return EventLog::LevelText(e);
+				case Column::Details: return Details(e);
+				case Column::EventId: return std::to_wstring(e.EventId);
+				default: return ProcessName(e);
+			}
+		});
 }
 
 void CEventsView::ShowRows() {
 	auto selected = GetSelected() ? KeyOf(*GetSelected()) : std::wstring();
 	m_ParsedFilter = EventFilter::Parse(m_Filter.GetText());
+	m_TextQuery = FilterQuery(m_ParsedFilter.Text);
 	m_Rows.clear();
 	for (auto& e : m_All)
 		if (Matches(e))

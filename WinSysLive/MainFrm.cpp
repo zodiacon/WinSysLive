@@ -8,6 +8,7 @@
 #include "aboutdlg.h"
 #include "MainFrm.h"
 #include "AppSettings.h"
+#include "ListMenu.h"
 #include "ProcessSheet.h"
 #include "ExplorerMenu.h"
 #include "ProcessColorsDlg.h"
@@ -311,8 +312,8 @@ LRESULT CMainFrame::OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/
 	auto& settings = AppSettings::Get();
 	ShowToolBar(settings.ToolBar());
 	ShowStatusBar(settings.StatusBar());
-	UISetCheck(ID_OPTIONS_DARKMODE, settings.DarkMode());
-	SetDarkMode(settings.DarkMode());
+	UpdateThemeChecks();
+	SetDarkMode(WantsDarkMode());
 	// without a font of their own, the views keep their controls' default fonts
 	if (settings.Font().lfFaceName[0])
 		ApplyFont();
@@ -1220,7 +1221,7 @@ IView* CMainFrame::OpenTab(TabType type) {
 	m_Views.push_back({ type, view });
 	// a view opened later gets what the others got at startup (OnCreate)
 	if (m_Started) {
-		view->OnThemeChanged(AppSettings::Get().DarkMode());
+		view->OnThemeChanged(WTLHelper::IsDarkMode());
 		if (!m_Font.IsNull())
 			view->OnFontChanged(m_Font);
 	}
@@ -1612,15 +1613,38 @@ LRESULT CMainFrame::OnAppAbout(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCt
 	return 0;
 }
 
-LRESULT CMainFrame::OnDarkMode(WORD /*wNotifyCode*/, WORD id, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+LRESULT CMainFrame::OnTheme(WORD /*wNotifyCode*/, WORD id, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	auto& settings = AppSettings::Get();
-	bool dark = !settings.DarkMode();
-	settings.DarkMode(dark);
+	settings.FollowWindowsTheme(id == ID_THEME_SYSTEM);
+	if (id != ID_THEME_SYSTEM)
+		settings.DarkMode(id == ID_THEME_DARK);
 	settings.Save();
-	SetDarkMode(dark);
-	UISetCheck(id, dark);
-
+	UpdateThemeChecks();
+	if (bool dark = WantsDarkMode(); dark != WTLHelper::IsDarkMode())
+		SetDarkMode(dark);
 	return 0;
+}
+
+LRESULT CMainFrame::OnSettingChange(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& bHandled) {
+	bHandled = FALSE;
+	// Windows' light or dark mode changed (Settings > Personalization > Colors)
+	if (lParam && ::_wcsicmp((PCWSTR)lParam, L"ImmersiveColorSet") == 0 && AppSettings::Get().FollowWindowsTheme())
+		if (bool dark = WantsDarkMode(); dark != WTLHelper::IsDarkMode())
+			SetDarkMode(dark);
+	return 0;
+}
+
+bool CMainFrame::WantsDarkMode() {
+	auto& settings = AppSettings::Get();
+	return settings.FollowWindowsTheme() ? WTLHelper::IsSystemInDarkMode() : settings.DarkMode() != 0;
+}
+
+void CMainFrame::UpdateThemeChecks() {
+	auto& settings = AppSettings::Get();
+	bool follow = settings.FollowWindowsTheme(), dark = settings.DarkMode();
+	UISetCheck(ID_THEME_LIGHT, !follow && !dark);
+	UISetCheck(ID_THEME_DARK, !follow && dark);
+	UISetCheck(ID_THEME_SYSTEM, follow);
 }
 
 LRESULT CMainFrame::OnFont(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
@@ -2269,8 +2293,12 @@ void CMainFrame::SetStatusText(int index, PCWSTR text) {
 }
 
 BOOL CMainFrame::ShowContextMenu(HMENU hMenu, POINT const& pt, DWORD flags) {
-	// commands land in the frame and are routed to the active view
-	return ::TrackPopupMenuEx(hMenu, flags, pt.x, pt.y, m_hWnd, nullptr);
+	// commands land in the frame and are routed to the active view; a row menu gets Copy <column> for the cell it was
+	// opened on
+	auto view = m_ActiveView;
+	return ListMenu::Track(hMenu, pt, flags, m_hWnd, [view](HWND hList, int row) {
+		return view ? view->GetTreeColumnText(hList, row) : std::nullopt;
+		});
 }
 
 HIMAGELIST CMainFrame::GetImageList() const {

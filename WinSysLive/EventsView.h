@@ -157,6 +157,7 @@ private:
 	CListViewCtrl m_List;
 	CFilterBox m_Filter;
 	EventFilter m_ParsedFilter;	// m_Filter's text, parsed by ShowRows
+	FilterQuery m_TextQuery;	// its text, without the IDs
 	CToolBarCtrl m_Bar;
 	CBarFont m_BarFont;
 	int m_MenuColumn{ -1 };

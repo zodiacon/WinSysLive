@@ -322,13 +322,9 @@ LRESULT CDevicesView::OnTimer(UINT /*uMsg*/, WPARAM id, LPARAM /*lParam*/, BOOL&
 }
 
 bool CDevicesView::MatchesFilter(DeviceInfo const& d) const {
-	auto& filter = m_Filter.GetText();
-	if (filter.empty())
-		return true;
-	for (auto text : { &d.Name, &d.Class, &d.ClassName, &d.InstanceId, &d.Service, &d.Manufacturer, &d.DriverProvider })
-		if (CFilterBox::Contains(*text, filter))
-			return true;
-	return false;
+	// named as the columns that show them (the class's GUID and its name both under Class)
+	return m_Filter.GetQuery().Matches({ { L"Device", d.Name }, { L"Class", d.Class }, { L"Class", d.ClassName },
+		{ L"Instance ID", d.InstanceId }, { L"Driver", d.Service }, { L"Manufacturer", d.Manufacturer }, { L"Provider", d.DriverProvider } });
 }
 
 bool CDevicesView::IsShown(DeviceInfo const& d) const {

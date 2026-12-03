@@ -70,13 +70,27 @@ an interval of your own, from 0.1 to 60 seconds, such as 0.25 or 10).
 
 Common to the list tabs:
 
-- **Filter box** above the list (Ctrl+F focuses it): the rows that contain the text, case-insensitively, in the columns
-  the tab describes. Escape clears it; Enter or Down goes to the list.
-- **Columns:** right-click a column header to hide it or choose columns; drag headers to reorder them. The layout and
-  widths are remembered per tab. Click a header to sort; click it again to reverse.
+- **Filter box** above the list (Ctrl+F focuses it): the rows that match, case-insensitively, in the columns the tab
+  describes. Escape clears it; Enter or Down goes to the list. Words separated by spaces must all match, each in any
+  of those columns:
+
+  | Typed | Matches the rows |
+  |---|---|
+  | `svchost netsvcs` | with both words, in any of the columns |
+  | `"-k netsvcs"` | with the phrase, spaces and all |
+  | `!defender` | without the word |
+  | `user:system` | with the word in that column: the start of the column's name, without its spaces (`pid:`, `command:`, `commandline:`) |
+  | `!command:netsvcs` | without the word in that column |
+
+  A word with a colon that names none of the columns stays a word, so `C:\Windows` and `http://...` match as typed.
+- **Columns:** right-click a column header to hide it, choose columns or **Size All Columns to Fit** (each shown column
+  as wide as its widest text or its header; a column drawn as a graph keeps its width); drag headers to reorder them.
+  The layout and widths are remembered per tab. Click a header to sort; click it again to reverse.
 - **Highlighting:** new items are green and removed ones red for a few seconds (Options > Highlighting...).
-- **Copy** (Ctrl+C) copies the selected rows' shown columns, tab separated. **Copy All Rows** (Ctrl+Shift+C) copies the
-  whole list; **File > Export List** (Ctrl+S) saves it as CSV or tab-separated text.
+- **Copy** (Ctrl+C) copies the selected rows' shown columns, tab separated. A row's menu also has **Copy** followed by
+  the name of the column that was right-clicked (**Copy PID**, **Copy Command Line**), which copies that one cell.
+  **Copy All Rows** (Ctrl+Shift+C) copies the whole list; **File > Export List** (Ctrl+S) saves it as CSV or
+  tab-separated text.
 - **Properties** (Alt+Enter) or a double-click opens the selected item's details where there are any.
 - **Kill** (the toolbar's button, or Delete) acts on the list with the focus: it kills a process, terminates a thread or
   closes a handle. Its tooltip says which.
@@ -504,7 +518,7 @@ control, account and dependencies, and optionally starts it.
 
 | Option | What it does |
 |---|---|
-| Dark Mode | Switches between dark and light |
+| Dark Mode | **Off**, **On**, or **Same as Windows**: dark or light as Windows' app mode (Settings > Personalization > Colors), switching when it does |
 | Font... / Default Font | The font of the lists, trees, tabs, filter boxes and the views' tool bars |
 | Process Colors... | The Processes tab's row colors per kind |
 | Highlighting... | How long new and removed items stay highlighted, in seconds (0 turns it off) |

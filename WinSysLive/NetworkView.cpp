@@ -107,14 +107,8 @@ std::wstring CNetworkView::GetProcessName(uint32_t pid) const {
 }
 
 bool CNetworkView::Matches(Connection const& c) const {
-	auto& filter = m_Filter.GetText();
-	if (filter.empty())
-		return true;
-	for (auto column : { Column::Process, Column::Pid, Column::Protocol, Column::LocalAddress, Column::LocalPort,
-		Column::RemoteAddress, Column::RemotePort, Column::State })
-		if (CFilterBox::Contains(GetText(c, column), filter))
-			return true;
-	return false;
+	return m_Filter.GetQuery().Matches({ Column::Process, Column::Pid, Column::Protocol, Column::LocalAddress, Column::LocalPort, Column::RemoteAddress, Column::RemotePort, Column::State },
+		[](Column column) { return s_Columns[(int)column].Name; }, [&](Column column) { return GetText(c, column); });
 }
 
 std::optional<ConnectionRows::Key> CNetworkView::GetSelectedKey() const {

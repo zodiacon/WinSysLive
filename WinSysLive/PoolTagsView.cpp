@@ -162,11 +162,13 @@ std::wstring CPoolTagsView::GetText(Row const& row, Column column) const {
 }
 
 bool CPoolTagsView::Matches(Row const& row) const {
-	auto& filter = m_Filter.GetText();
-	if (filter.empty())
+	auto& query = m_Filter.GetQuery();
+	if (query.IsEmpty())
 		return true;
-	return CFilterBox::Contains(WinSys::PoolTagDescriptions::TagText(row.Tag.TagUlong), filter) ||
-		(row.Description && (CFilterBox::Contains(row.Description->Binary, filter) || CFilterBox::Contains(row.Description->Description, filter)));
+	auto tag = WinSys::PoolTagDescriptions::TagText(row.Tag.TagUlong);
+	if (!row.Description)
+		return query.Matches({ { L"Tag", tag } });
+	return query.Matches({ { L"Tag", tag }, { L"Binary", row.Description->Binary }, { L"Description", row.Description->Description } });
 }
 
 std::optional<ULONG> CPoolTagsView::GetSelectedTag() const {

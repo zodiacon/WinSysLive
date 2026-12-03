@@ -1,16 +1,6 @@
 #include "pch.h"
 #include "TimelineModel.h"
-
-namespace {
-	std::wstring Lowercase(std::wstring text) {
-		::CharLowerBuff(text.data(), (DWORD)text.size());
-		return text;
-	}
-
-	bool Contains(std::wstring const& text, std::wstring const& lowerFilter) {
-		return Lowercase(text).find(lowerFilter) != std::wstring::npos;
-	}
-}
+#include "FilterQuery.h"
 
 std::wstring TimelineModel::LocalTime(int64_t time) {
 	FILETIME local;
@@ -22,15 +12,15 @@ std::wstring TimelineModel::LocalTime(int64_t time) {
 
 std::vector<TimelineRow> TimelineModel::Build(std::unordered_map<WinSys::ProcessOrThreadKey, HistoryRecorder::ProcessLife> const& lives,
 	Options const& options, size_t* hidden) {
-	auto filter = Lowercase(options.Filter);
+	FilterQuery query(options.Filter);
 	std::vector<TimelineRow> rows;
 	size_t throughout = 0;
 	for (auto& [key, life] : lives) {
 		auto end = EndOf(life, options.Now);
 		if (life.Start > options.To || end < options.From)
 			continue;
-		if (!filter.empty() && !Contains(life.Name, filter) && !Contains(std::to_wstring(life.Key.Id), filter)
-			&& !Contains(life.CommandLine, filter) && !Contains(life.User, filter))
+		if (!query.Matches({ { L"Name", life.Name }, { L"PID", std::to_wstring(life.Key.Id) }, { L"Command Line", life.CommandLine },
+			{ L"User", life.User } }))
 			continue;
 		if (options.HideThroughout && life.Start <= options.From && end >= options.To) {
 			throughout++;

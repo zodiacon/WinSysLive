@@ -287,14 +287,8 @@ bool CAutorunsView::IsMicrosoft(AutorunEntry const& e) const {
 bool CAutorunsView::Matches(Row const& row) const {
 	if (m_HideMicrosoft && IsMicrosoft(row.Entry))
 		return false;
-	auto& filter = m_Filter.GetText();
-	if (filter.empty())
-		return true;
-	for (auto column : { Column::Entry, Column::Category, Column::ImagePath, Column::Command, Column::Location, Column::Description,
-		Column::Company, Column::Details })
-		if (CFilterBox::Contains(GetText(row, column), filter))
-			return true;
-	return false;
+	return m_Filter.GetQuery().Matches({ Column::Entry, Column::Category, Column::ImagePath, Column::Command, Column::Location, Column::Description, Column::Company, Column::Details },
+		[](Column column) { return s_Columns[(int)column].Name; }, [&](Column column) { return GetText(row, column); });
 }
 
 void CAutorunsView::ShowRows(std::wstring const& selected) {

@@ -247,22 +247,16 @@ void CUsersView::OnFontChanged(HFONT font) {
 }
 
 bool CUsersView::Matches(Row const& row) const {
-	auto& filter = m_Filter.GetText();
-	if (filter.empty())
+	auto& query = m_Filter.GetQuery();
+	if (query.IsEmpty())
 		return true;
 	auto& p = *row.Process;
-	if (CFilterBox::Contains(p.GetImageName(), filter) || CFilterBox::Contains(std::to_wstring(p.Id), filter))
-		return true;
-	// the account's processes, if the account matches (the account the process runs as, in either mode)
-	if (CFilterBox::Contains(row.Account, filter))
-		return true;
-	// the session's processes, if the session matches
+	// the account's processes, if the account matches (the account the process runs as, in either mode); the session's,
+	// if the session matches
 	auto session = m_Sessions.find(row.SessionId);
-	if (session == m_Sessions.end())
-		return false;
-	auto& s = session->second.Session;
-	return CFilterBox::Contains(GetSessionTitle(s), filter) || CFilterBox::Contains(s.Name, filter)
-		|| CFilterBox::Contains(s.ClientName, filter);
+	auto s = session == m_Sessions.end() ? nullptr : &session->second.Session;
+	return query.Matches({ { L"Process", p.GetImageName() }, { L"PID", std::to_wstring(p.Id) }, { L"User", row.Account },
+		{ L"Session", s ? GetSessionTitle(*s) : L"" }, { L"Session", s ? s->Name : L"" }, { L"Client", s ? s->ClientName : L"" } });
 }
 
 LRESULT CUsersView::OnFind(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {

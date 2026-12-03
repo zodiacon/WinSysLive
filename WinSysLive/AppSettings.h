@@ -5,6 +5,7 @@
 struct AppSettings : Settings {
 	BEGIN_SETTINGS(AppSettings)
 		SETTING(DarkMode, 0, SettingType::Bool);
+		SETTING(FollowWindowsTheme, 0, SettingType::Bool);	// Options > Dark Mode > Same as Windows: DarkMode is then ignored
 		SETTING(UpdateInterval, 1000, SettingType::Int32);
 		SETTING(NewHighlight, 2, SettingType::Int32);	// seconds: new items are highlighted (Highlight.h)
 		SETTING(ExitedHighlight, 1, SettingType::Int32);	// seconds: exited, closed or removed items are
@@ -101,6 +102,7 @@ struct AppSettings : Settings {
 	END_SETTINGS
 
 	DEF_SETTING(DarkMode, int)
+	DEF_SETTING(FollowWindowsTheme, int)
 	DEF_SETTING(UpdateInterval, int)
 	DEF_SETTING(NewHighlight, int)
 	DEF_SETTING(ExitedHighlight, int)

@@ -81,6 +81,7 @@ public:
 		MESSAGE_HANDLER(s_TaskbarCreated, OnTaskbarCreated)
 		MESSAGE_HANDLER(ActivateMessage, OnActivateMessage)
 		MESSAGE_HANDLER(WM_HOTKEY, OnHotKey)
+		MESSAGE_HANDLER(WM_SETTINGCHANGE, OnSettingChange)
 		NOTIFY_CODE_HANDLER(TBVN_PAGEACTIVATED, OnPageActivated)
 		NOTIFY_CODE_HANDLER(TBVN_TABCLOSEBTN, OnTabClose)
 		NOTIFY_CODE_HANDLER(TTN_GETDISPINFOW, OnToolTipText)
@@ -119,7 +120,7 @@ public:
 		COMMAND_ID_HANDLER(ID_VIEW_REGISTRY, OnViewTab)
 		COMMAND_ID_HANDLER(ID_VIEW_EVENTS, OnViewTab)
 		COMMAND_ID_HANDLER(ID_APP_ABOUT, OnAppAbout)
-		COMMAND_ID_HANDLER(ID_OPTIONS_DARKMODE, OnDarkMode)
+		COMMAND_RANGE_HANDLER(ID_THEME_LIGHT, ID_THEME_SYSTEM, OnTheme)
 		COMMAND_ID_HANDLER(ID_OPTIONS_FONT, OnFont)
 		COMMAND_ID_HANDLER(ID_OPTIONS_DEFAULTFONT, OnDefaultFont)
 		COMMAND_ID_HANDLER(ID_OPTIONS_PROCESSCOLORS, OnProcessColors)
@@ -220,7 +221,8 @@ public:
 	LRESULT OnHotKey(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
 	LRESULT OnViewTab(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnAppAbout(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
-	LRESULT OnDarkMode(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
+	LRESULT OnTheme(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
+	LRESULT OnSettingChange(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
 	LRESULT OnFont(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnDefaultFont(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnProcessColors(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
@@ -417,6 +419,10 @@ private:
 	void UpdateToolBar();
 	void CreateTabs();
 	void SetDarkMode(bool dark);
+	// the dark mode wanted: Windows' when it follows Windows (Options > Dark Mode > Same as Windows), else the DarkMode setting's
+	static bool WantsDarkMode();
+	// Options > Dark Mode's check marks
+	void UpdateThemeChecks();
 	// creates the font from the Font setting (or the default) and hands it to the views
 	void ApplyFont();
 	void Refresh();

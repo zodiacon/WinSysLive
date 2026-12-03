@@ -99,6 +99,8 @@
     <ClCompile Include="CommandLineTests.cpp" />
     <ClCompile Include="TimelineTests.cpp" />
     <ClCompile Include="SearchOnlineTests.cpp" />
+    <ClCompile Include="FilterTests.cpp" />
+    <ClCompile Include="ListMenuTests.cpp" />
     <ClCompile Include="OptionsTests.cpp" />
     <ClCompile Include="BarFontTests.cpp" />
     <!-- the app's (its #include "pch.h" takes this project's precompiled header, which is the app's pch) -->
@@ -112,6 +114,9 @@
     <ClCompile Include="..\WinSysLive\ThreadText.cpp" />
     <ClCompile Include="..\WinSysLive\ThreadPriority.cpp" />
     <ClCompile Include="..\WinSysLive\TimelineModel.cpp" />
+    <ClCompile Include="..\WinSysLive\FilterQuery.cpp" />
+    <ClCompile Include="..\WinSysLive\ListMenu.cpp" />
+    <ClCompile Include="..\wtlhelper\WTLHelper\ClipboardHelper.cpp" />
     <ClCompile Include="..\WinSysLive\ListExport.cpp" />
     <ClCompile Include="..\WinSysLive\HistoryRecorder.cpp" />
     <ClCompile Include="..\WinSysLive\ProcessInfoEx.cpp" />

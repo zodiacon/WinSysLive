@@ -666,16 +666,12 @@ std::wstring CThreadsView::GetText(Row const& row, Column column) const {
 }
 
 bool CThreadsView::Matches(Row const& row) const {
-	auto& filter = m_Filter.GetText();
-	if (filter.empty())
-		return true;
-	// what's known without a query: a symbol lookup for every thread would load every process's symbols
-	for (auto column : { Column::Process, Column::Pid, Column::Id, Column::State, Column::WaitReason })
-		if (CFilterBox::Contains(GetText(row, column), filter))
-			return true;
-	if (row.State->Service && CFilterBox::Contains(*row.State->Service, filter))
-		return true;
-	return false;
+	// what's known without a query: a symbol lookup for every thread would load every process's symbols. Last, the
+	// thread's service (its tag's), as a field named Service
+	static constexpr Column columns[] = { Column::Process, Column::Pid, Column::Id, Column::State, Column::WaitReason };
+	return m_Filter.GetQuery().Matches(std::size(columns) + 1,
+		[](size_t i) { return std::wstring_view(i < std::size(columns) ? s_Columns[(int)columns[i]].Name : L"Service"); },
+		[&](size_t i) { return i < std::size(columns) ? GetText(row, columns[i]) : row.State->Service ? *row.State->Service : L""; });
 }
 
 void CThreadsView::ShowRows(ProcessOrThreadKey const& selected) {

@@ -252,7 +252,12 @@ BEGIN
     END
     POPUP "&Options"
     BEGIN
-        MENUITEM "&Dark Mode",                  ID_OPTIONS_DARKMODE
+        POPUP "&Dark Mode"
+        BEGIN
+            MENUITEM "O&ff",                        ID_THEME_LIGHT
+            MENUITEM "&On",                         ID_THEME_DARK
+            MENUITEM "Same as &Windows",            ID_THEME_SYSTEM
+        END
         MENUITEM SEPARATOR
         MENUITEM "&Font...",                    ID_OPTIONS_FONT
         MENUITEM "Default F&ont",               ID_OPTIONS_DEFAULTFONT
@@ -395,6 +400,7 @@ BEGIN
     POPUP "Column"
     BEGIN
         MENUITEM "&Hide Column",                ID_COLUMN_HIDE
+        MENUITEM "Size All Columns to &Fit",    ID_COLUMN_SIZEALLTOFIT
         MENUITEM SEPARATOR
         MENUITEM "Select &Columns...",          ID_VIEW_SELECTCOLUMNS
         MENUITEM "&Reset to Defaults",          ID_COLUMN_RESET
@@ -2458,6 +2464,11 @@ BEGIN
     ID_SYSTEM_NETWORKINFO   "Show the listening ports, the DNS cache, the ARP cache and the routes\nNetwork Information"
     ID_VIEW_COMMANDPALETTE  "Find a command or a tab by typing part of its name\nCommand Palette (Ctrl+Q)"
     ID_COLUMN_RESET         "Show the list's default columns, in their order and widths\nReset Columns"
+    ID_COLUMN_SIZEALLTOFIT  "Make each column as wide as its widest text or its header\nSize All Columns to Fit"
+    ID_EDIT_COPYCELL        "Copy the text of the cell that was right-clicked\nCopy Cell"
+    ID_THEME_LIGHT          "Light windows and lists\nDark Mode Off"
+    ID_THEME_DARK           "Dark windows and lists\nDark Mode On"
+    ID_THEME_SYSTEM         "Dark or light as Windows' app mode is, switching when it does\nDark Mode Same as Windows"
     ID_SYSTEM_ETWSESSIONS   "Show the running ETW sessions and the providers enabled in them\nETW Sessions"
     ID_SYSTEM_WINSTATIONS   "Show the window stations, their desktops and each desktop's windows\nWindow Stations and Desktops"
     ID_OPTIONS_ALERTS       "Notifications when processes start or exit, or CPU, memory or a process's use stays above a threshold\nAlerts"

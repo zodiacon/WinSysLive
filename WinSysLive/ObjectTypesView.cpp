@@ -168,9 +168,9 @@ int CObjectTypesView::GetSelectedIndex() const {
 
 void CObjectTypesView::ShowRows(int selected) {
 	m_Rows.clear();
-	auto& filter = m_Filter.GetText();
+	auto& query = m_Filter.GetQuery();
 	for (auto& row : m_All)
-		if (filter.empty() || CFilterBox::Contains(row.Type.Name, filter))
+		if (query.Matches({ { L"Name", row.Type.Name } }))
 			m_Rows.push_back(&row);
 	m_List.SetItemCountEx((int)m_Rows.size(), LVSICF_NOSCROLL | LVSICF_NOINVALIDATEALL);
 	if (auto si = GetSortInfo(m_List))

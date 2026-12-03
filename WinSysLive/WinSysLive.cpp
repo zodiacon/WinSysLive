@@ -174,8 +174,11 @@ int WINAPI _tWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPTSTR lp
 		::CoUninitialize();
 		return 0;
 	}
-	if (loaded)
-		WTLHelper::InitDarkMode(AppSettings::Get().DarkMode() ? DarkModeKind::Dark : DarkModeKind::Light);
+	if (loaded) {
+		auto& settings = AppSettings::Get();
+		bool dark = settings.FollowWindowsTheme() ? WTLHelper::IsSystemInDarkMode() : settings.DarkMode() != 0;
+		WTLHelper::InitDarkMode(dark ? DarkModeKind::Dark : DarkModeKind::Light);
+	}
 	else
 		WTLHelper::InitDarkMode();
 

@@ -430,12 +430,9 @@ void CWslView::SyncThreads(std::wstring const& distro, Monitor& monitor, std::un
 }
 
 bool CWslView::Matches(Row const& row) const {
-	auto& filter = m_Filter.GetText();
-	if (filter.empty())
-		return true;
 	auto& p = row.Process;
-	return CFilterBox::Contains(p.Name, filter) || CFilterBox::Contains(std::to_wstring(p.Pid), filter) || CFilterBox::Contains(p.User, filter)
-		|| CFilterBox::Contains(p.CommandLine, filter) || CFilterBox::Contains(row.Distro, filter);
+	return m_Filter.GetQuery().Matches({ { L"Process", p.Name }, { L"PID", std::to_wstring(p.Pid) }, { L"User", p.User },
+		{ L"Command Line", p.CommandLine }, { L"Distribution", row.Distro } });
 }
 
 void CWslView::DeleteItem(Row& row) {

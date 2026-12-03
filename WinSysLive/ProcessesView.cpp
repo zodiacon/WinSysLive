@@ -969,15 +969,26 @@ bool CProcessesView::Matches(ProcessItem& item) {
 	item.Hidden = IsHidden(item);
 	if (item.Hidden)
 		return false;
-	auto& filter = m_Filter.GetText();
-	if (filter.empty())
+	auto& query = m_Filter.GetQuery();
+	if (query.IsEmpty())
 		return true;
 	auto& p = *item.Process;
-	auto contains = [&](std::wstring const& text) { return CFilterBox::Contains(text, filter); };
-	// the cheap ones first; the others are cached in ProcessInfoEx once queried
-	return contains(p.GetImageName()) || contains(std::to_wstring(p.Id)) || contains(p.GetUser())
-		|| contains(p.GetDescriptionOrSurrogate()) || contains(p.GetCommandLine()) || contains(ComServerText(p))
-		|| contains(VirtualMachineLookup::TextOf(Frame()->GetProcessManager(), p)) || contains(LeaksText(p));
+	// the cheap ones first (a field is asked for only when a word needs it); the others are cached in ProcessInfoEx once
+	// queried
+	return query.Matches({ Column::Name, Column::Id, Column::User, Column::Description, Column::CommandLine, Column::ComServer,
+		Column::VirtualMachine, Column::Leaks }, [](Column column) { return s_Columns[(int)column].Name; },
+		[&](Column column) -> std::wstring {
+			switch (column) {
+				case Column::Name: return p.GetImageName();
+				case Column::Id: return std::to_wstring(p.Id);
+				case Column::User: return p.GetUser();
+				case Column::Description: return p.GetDescriptionOrSurrogate();
+				case Column::CommandLine: return p.GetCommandLine();
+				case Column::ComServer: return ComServerText(p);
+				case Column::VirtualMachine: return VirtualMachineLookup::TextOf(Frame()->GetProcessManager(), p);
+				default: return LeaksText(p);
+			}
+		});
 }
 
 void CProcessesView::UpdateFilterStatus() {

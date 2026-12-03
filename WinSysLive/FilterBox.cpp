@@ -113,6 +113,10 @@ std::wstring const& CFilterBox::GetText() const {
 	return m_Text;
 }
 
+FilterQuery const& CFilterBox::GetQuery() const {
+	return m_Query;
+}
+
 bool CFilterBox::Contains(std::wstring text, std::wstring const& filter) {
 	::CharLowerBuff(text.data(), (DWORD)text.size());
 	return text.find(filter) != std::wstring::npos;
@@ -128,6 +132,7 @@ void CFilterBox::Apply() {
 	if (filter == m_Text)
 		return;
 	m_Text = std::move(filter);
+	m_Query = FilterQuery(m_Text);
 	CWaitCursor wait;
 	m_Applied(m_Text);
 }

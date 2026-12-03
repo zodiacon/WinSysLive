@@ -192,13 +192,8 @@ std::wstring CDiskView::GetText(Row const& row, Column column) const {
 }
 
 bool CDiskView::Matches(Row const& row) const {
-	auto& filter = m_Filter.GetText();
-	if (filter.empty())
-		return true;
-	for (auto column : { Column::Process, Column::Pid, Column::File })
-		if (CFilterBox::Contains(GetText(row, column), filter))
-			return true;
-	return false;
+	return m_Filter.GetQuery().Matches({ Column::Process, Column::Pid, Column::File },
+		[](Column column) { return s_Columns[(int)column].Name; }, [&](Column column) { return GetText(row, column); });
 }
 
 std::optional<CDiskView::Key> CDiskView::GetSelectedKey() const {

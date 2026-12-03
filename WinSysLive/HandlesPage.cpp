@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "ListMenu.h"
 #include <DpiHelper.h>
 #include "ProcessInfoEx.h"
 #include "Interfaces.h"
@@ -529,13 +530,13 @@ LRESULT CHandlesPage::OnContextMenu(UINT /*uMsg*/, WPARAM wParam, LPARAM lParam,
 			{ ID_PAGE_COPY, IDI_COPY },
 		};
 		WTLHelper::InitMenu(menu.m_hMenu, icons, _countof(icons), DpiHelper::SmallIconSize(m_hWnd));
-		::TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, pt.x, pt.y, m_hWnd, nullptr);
+		ListMenu::Track(menu, pt, TPM_RIGHTBUTTON, m_hWnd, nullptr, ID_PAGE_COPY);
 		return 0;
 	}
 	m_MenuColumn = *column;
 	CMenu menu;
 	// the commands are posted to this page (see CThreadsPage::OnContextMenu)
-	::TrackPopupMenuEx(ColumnLayout::PrepareHeaderMenu(menu, m_MenuColumn, s_Columns), TPM_RIGHTBUTTON, pt.x, pt.y, m_hWnd, nullptr);
+	ListMenu::Track(ColumnLayout::PrepareHeaderMenu(menu, m_MenuColumn, s_Columns), pt, TPM_RIGHTBUTTON, m_hWnd);
 	return 0;
 }
 
@@ -592,10 +593,8 @@ bool CHandlesPage::Matches(HandleRow const& row, std::vector<ColumnLayout::Shown
 	// from By Type: that type, exactly, while the filter is its name
 	if (!m_OnlyType.empty() && ::_wcsicmp(filter.c_str(), m_OnlyType.c_str()) == 0)
 		return ::_wcsicmp(ObjectTypes::GetName(row.Data->Entry.TypeIndex).c_str(), m_OnlyType.c_str()) == 0;
-	for (auto& column : columns)
-		if (CFilterBox::Contains(GetText(row, (Column)column.Id), filter))
-			return true;
-	return false;
+	return m_Filter.GetQuery().Matches(columns.size(), [&](size_t i) { return std::wstring_view(s_Columns[columns[i].Id].Name); },
+		[&](size_t i) { return GetText(row, (Column)columns[i].Id); });
 }
 
 LRESULT CHandlesPage::OnFilterChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
@@ -676,9 +675,8 @@ void CHandlesPage::ShowTypes() {
 	int top = m_Types.GetTopIndex();
 
 	std::vector<int> rows;
-	auto& filter = m_Filter.GetText();
 	for (int i = 0; i < (int)m_TypeRows.size(); i++)
-		if (filter.empty() || CFilterBox::Contains(m_TypeRows[i].Type, filter))
+		if (m_Filter.GetQuery().Matches({ { L"Type", m_TypeRows[i].Type } }))
 			rows.push_back(i);
 	auto column = (TypeColumn)m_TypeSortColumn;
 	std::ranges::sort(rows, [&](int i1, int i2) {

@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "ListMenu.h"
 #include <DpiHelper.h>
 #include "ProcessInfoEx.h"
 #include "ThreadsPage.h"
@@ -293,7 +294,7 @@ LRESULT CThreadsPage::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lPa
 			current = state->second.Handle->GetPriority();
 		CMenu menu;
 		ThreadCommands::BuildMenu(menu, GetTarget(*GetSelectedThread()), current, ID_PAGE_COPY, DpiHelper::SmallIconSize(m_hWnd));
-		::TrackPopupMenuEx(menu, TPM_RIGHTBUTTON, pt.x, pt.y, m_hWnd, nullptr);
+		ListMenu::Track(menu, pt, TPM_RIGHTBUTTON, m_hWnd, nullptr, ID_PAGE_COPY);
 		return 0;
 	}
 	m_MenuColumn = *column;
@@ -301,7 +302,7 @@ LRESULT CThreadsPage::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lPa
 	// the commands come to this page (OnHideColumn, OnSelectColumns): through the frame, Select Columns would go to the
 	// active view (the process list). They're posted, not returned (TPM_RETURNCMD), so the dialog doesn't run inside the
 	// header's right-button handling, where it didn't paint
-	::TrackPopupMenuEx(ColumnLayout::PrepareHeaderMenu(menu, m_MenuColumn, s_Columns), TPM_RIGHTBUTTON, pt.x, pt.y, m_hWnd, nullptr);
+	ListMenu::Track(ColumnLayout::PrepareHeaderMenu(menu, m_MenuColumn, s_Columns), pt, TPM_RIGHTBUTTON, m_hWnd);
 	return 0;
 }
 
@@ -661,13 +662,8 @@ void CThreadsPage::ShowRows(uint32_t selected) {
 }
 
 bool CThreadsPage::Matches(ThreadRow const& row, std::vector<ColumnLayout::ShownColumn> const& columns) const {
-	auto& filter = m_Filter.GetText();
-	if (filter.empty())
-		return true;
-	for (auto& column : columns)
-		if (CFilterBox::Contains(GetText(row, (Column)column.Id), filter))
-			return true;
-	return false;
+	return m_Filter.GetQuery().Matches(columns.size(), [&](size_t i) { return std::wstring_view(s_Columns[columns[i].Id].Name); },
+		[&](size_t i) { return GetText(row, (Column)columns[i].Id); });
 }
 
 LRESULT CThreadsPage::OnFilterChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {

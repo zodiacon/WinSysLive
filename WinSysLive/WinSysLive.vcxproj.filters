@@ -60,6 +60,12 @@
     <ClCompile Include="FilterBox.cpp">
       <Filter>Helpers</Filter>
     </ClCompile>
+    <ClCompile Include="ListMenu.cpp">
+      <Filter>Helpers</Filter>
+    </ClCompile>
+    <ClCompile Include="FilterQuery.cpp">
+      <Filter>Helpers</Filter>
+    </ClCompile>
     <ClCompile Include="RunDlg.cpp">
       <Filter>Dialogs</Filter>
     </ClCompile>
@@ -486,6 +492,12 @@
       <Filter>Helpers</Filter>
     </ClInclude>
     <ClInclude Include="FilterBox.h">
+      <Filter>Helpers</Filter>
+    </ClInclude>
+    <ClInclude Include="ListMenu.h">
+      <Filter>Helpers</Filter>
+    </ClInclude>
+    <ClInclude Include="FilterQuery.h">
       <Filter>Helpers</Filter>
     </ClInclude>
     <ClInclude Include="BarFont.h">

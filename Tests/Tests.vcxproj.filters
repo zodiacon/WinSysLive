@@ -102,6 +102,12 @@
     <ClCompile Include="SearchOnlineTests.cpp">
       <Filter>Tests</Filter>
     </ClCompile>
+    <ClCompile Include="FilterTests.cpp">
+      <Filter>Tests</Filter>
+    </ClCompile>
+    <ClCompile Include="ListMenuTests.cpp">
+      <Filter>Tests</Filter>
+    </ClCompile>
     <ClCompile Include="OptionsTests.cpp">
       <Filter>Tests</Filter>
     </ClCompile>
@@ -127,6 +133,15 @@
       <Filter>App Sources</Filter>
     </ClCompile>
     <ClCompile Include="..\WinSysLive\TimelineModel.cpp">
+      <Filter>App Sources</Filter>
+    </ClCompile>
+    <ClCompile Include="..\WinSysLive\FilterQuery.cpp">
+      <Filter>App Sources</Filter>
+    </ClCompile>
+    <ClCompile Include="..\WinSysLive\ListMenu.cpp">
+      <Filter>App Sources</Filter>
+    </ClCompile>
+    <ClCompile Include="..\wtlhelper\WTLHelper\ClipboardHelper.cpp">
       <Filter>App Sources</Filter>
     </ClCompile>
     <ClCompile Include="..\WinSysLive\ListExport.cpp">

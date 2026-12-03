@@ -313,10 +313,8 @@ std::wstring CObjectManagerView::GetText(Row const& row, Column column) const {
 }
 
 bool CObjectManagerView::Matches(Row const& row) const {
-	auto& filter = m_Filter.GetText();
-	if (filter.empty())
-		return true;
-	return CFilterBox::Contains(row.Name, filter) || CFilterBox::Contains(row.Type, filter) || CFilterBox::Contains(row.Target, filter);
+	return m_Filter.GetQuery().Matches({ { s_Columns[(int)Column::Name].Name, row.Name }, { s_Columns[(int)Column::Type].Name, row.Type },
+		{ s_Columns[(int)Column::Target].Name, row.Target } });
 }
 
 void CObjectManagerView::ShowRows(std::wstring const& selected, bool ensureVisible) {

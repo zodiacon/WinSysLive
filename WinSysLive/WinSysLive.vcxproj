@@ -171,7 +171,7 @@
       <PrecompiledHeader>Use</PrecompiledHeader>
       <WarningLevel>Level3</WarningLevel>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
-      <ExceptionHandling />
+      <ExceptionHandling>Async</ExceptionHandling>
       <DebugInformationFormat />
       <PreprocessorDefinitions>WIN32;_WINDOWS;STRICT;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <LanguageStandard>stdcpp23</LanguageStandard>
@@ -279,7 +279,7 @@
       <PrecompiledHeader>Use</PrecompiledHeader>
       <WarningLevel>Level3</WarningLevel>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
-      <ExceptionHandling />
+      <ExceptionHandling>Async</ExceptionHandling>
       <DebugInformationFormat />
       <PreprocessorDefinitions>_WINDOWS;STRICT;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <LanguageStandard>stdcpp23</LanguageStandard>
@@ -347,8 +347,7 @@
       <PrecompiledHeader>Use</PrecompiledHeader>
       <WarningLevel>Level3</WarningLevel>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
-      <ExceptionHandling>
-      </ExceptionHandling>
+      <ExceptionHandling>Async</ExceptionHandling>
       <DebugInformationFormat>
       </DebugInformationFormat>
       <PreprocessorDefinitions>_WINDOWS;STRICT;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -399,6 +398,8 @@
     <ClCompile Include="ConnectionRows.cpp" />
     <ClCompile Include="HandleIcons.cpp" />
     <ClCompile Include="FilterBox.cpp" />
+    <ClCompile Include="ListMenu.cpp" />
+    <ClCompile Include="FilterQuery.cpp" />
     <ClCompile Include="RunDlg.cpp" />
     <ClCompile Include="ProcessColors.cpp" />
     <ClCompile Include="ProcessColorsDlg.cpp" />
@@ -551,6 +552,8 @@
     <ClInclude Include="ConnectionRows.h" />
     <ClInclude Include="HandleIcons.h" />
     <ClInclude Include="FilterBox.h" />
+    <ClInclude Include="ListMenu.h" />
+    <ClInclude Include="FilterQuery.h" />
     <ClInclude Include="BarFont.h" />
     <ClInclude Include="DpiLayout.h" />
     <ClInclude Include="RunDlg.h" />

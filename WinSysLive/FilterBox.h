@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include "FilterQuery.h"
 
 //
 // A view's filter box: an edit in the view's rebar whose text filters its list. The text is applied after a pause in
@@ -34,6 +35,9 @@ public:
 	void SetText(std::wstring const& text);
 	// the text applied, lowercase; empty: no filter
 	std::wstring const& GetText() const;
+	// the text applied as a query (words, "phrases", !excluded, field:word; see FilterQuery.h): what the views match
+	// their rows with
+	FilterQuery const& GetQuery() const;
 
 	// whether the text contains the filter, ignoring case (filter: lowercase)
 	static bool Contains(std::wstring text, std::wstring const& filter);
@@ -55,4 +59,5 @@ private:
 	HWND m_hList{ nullptr };
 	Callback m_Applied;
 	std::wstring m_Text;
+	FilterQuery m_Query;
 };

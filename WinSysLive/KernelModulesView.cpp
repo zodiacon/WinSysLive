@@ -190,13 +190,8 @@ std::wstring CKernelModulesView::GetSignatureText(std::wstring const& path) cons
 }
 
 bool CKernelModulesView::Matches(DriverRow const& row) const {
-	auto& filter = m_Filter.GetText();
-	if (filter.empty())
-		return true;
-	for (auto column : { Column::Name, Column::Path, Column::Description, Column::Company })
-		if (CFilterBox::Contains(GetText(row, column), filter))
-			return true;
-	return false;
+	return m_Filter.GetQuery().Matches({ Column::Name, Column::Path, Column::Description, Column::Company },
+		[](Column column) { return s_Columns[(int)column].Name; }, [&](Column column) { return GetText(row, column); });
 }
 
 std::wstring CKernelModulesView::GetSelectedKey() const {

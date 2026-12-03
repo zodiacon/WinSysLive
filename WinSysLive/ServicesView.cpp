@@ -403,14 +403,9 @@ void CServicesView::OnRefresh(bool active) {
 }
 
 bool CServicesView::Matches(ServiceItem& item) const {
-	auto& filter = m_Filter.GetText();
-	if (filter.empty())
-		return true;
 	// the description and the binary path are loaded once (a call to the SCM each) and cached
-	for (auto column : { Column::Name, Column::DisplayName, Column::ProcessId, Column::ProcessName, Column::Description, Column::BinaryPath })
-		if (CFilterBox::Contains(GetText(item, column), filter))
-			return true;
-	return false;
+	return m_Filter.GetQuery().Matches({ Column::Name, Column::DisplayName, Column::ProcessId, Column::ProcessName, Column::Description, Column::BinaryPath },
+		[&](Column column) { return Columns()[(int)column].Name; }, [&](Column column) { return GetText(item, column); });
 }
 
 void CServicesView::ShowItems() {

@@ -70,11 +70,11 @@ void CDeviceResourceMapDlg::Load() {
 void CDeviceResourceMapDlg::ShowRows() {
 	CString text;
 	GetDlgItemText(IDC_RM_FILTER, text);
-	// lowercase, as CFilterBox::Contains takes it
-	std::wstring filter = (PCWSTR)text.Trim().MakeLower();
+	FilterQuery query((PCWSTR)text);
 	m_Rows.clear();
 	for (auto& row : m_All) {
-		if (!filter.empty() && std::ranges::none_of(row.Cells, [&](auto& cell) { return CFilterBox::Contains(cell, filter); }))
+		if (!query.Matches(row.Cells.size(), [](size_t i) { return std::wstring_view(s_Columns[i].Name); },
+			[&](size_t i) { return std::wstring(row.Cells[i]); }))
 			continue;
 		m_Rows.push_back(&row);
 	}

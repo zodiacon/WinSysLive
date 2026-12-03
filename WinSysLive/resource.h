@@ -512,7 +512,6 @@
 #define IDC_MEM_LINE16                  1613
 #define IDC_MEM_LINE24                  1614
 #define IDC_MEM_LINE32                  1615
-#define ID_OPTIONS_DARKMODE             32774
 #define ID_VIEW_PROCESSES               32775
 #define ID_VIEW_SERVICES                32776
 #define ID_FILE_RUNASADMIN              32777
@@ -1008,13 +1007,18 @@
 #define IDC_AR_SECONDS                  1416
 #define IDC_AR_SECONDS_LABEL            1417
 #define ID_OPTIONS_ALERTS               32989
+#define ID_EDIT_COPYCELL                33082
+#define ID_THEME_LIGHT                  33083
+#define ID_THEME_DARK                   33084
+#define ID_THEME_SYSTEM                 33085
+#define ID_COLUMN_SIZEALLTOFIT          33086
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        368
-#define _APS_NEXT_COMMAND_VALUE         33082
+#define _APS_NEXT_COMMAND_VALUE         33087
 #define _APS_NEXT_CONTROL_VALUE         1616
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
