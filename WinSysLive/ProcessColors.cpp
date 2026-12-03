@@ -10,6 +10,8 @@ namespace ProcessColors {
 			{ ProcessKind::New, L"New", true, RGB(160, 255, 160), RGB(0, 96, 0) },
 			// before what a process is: a hollowed service is still a service
 			{ ProcessKind::Tampered, L"Tampered", true, RGB(255, 176, 64), RGB(150, 72, 0) },
+			// the user's choice, over what the process is (the colors dialog's rows follow this order)
+			{ ProcessKind::Pinned, L"Pinned", true, RGB(255, 236, 150), RGB(100, 84, 20) },
 			{ ProcessKind::Suspended, L"Suspended", true, RGB(192, 192, 192), RGB(80, 80, 80) },
 			{ ProcessKind::Secure, L"Secure", true, RGB(200, 180, 255), RGB(62, 50, 112) },
 			{ ProcessKind::Protected, L"Protected", true, RGB(255, 128, 255), RGB(106, 42, 106) },

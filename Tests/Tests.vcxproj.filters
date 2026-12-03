@@ -108,6 +108,9 @@
     <ClCompile Include="ListMenuTests.cpp">
       <Filter>Tests</Filter>
     </ClCompile>
+    <ClCompile Include="PinAndTabTests.cpp">
+      <Filter>Tests</Filter>
+    </ClCompile>
     <ClCompile Include="OptionsTests.cpp">
       <Filter>Tests</Filter>
     </ClCompile>

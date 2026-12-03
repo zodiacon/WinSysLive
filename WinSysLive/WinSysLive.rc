@@ -134,6 +134,9 @@ BEGIN
         MENUITEM "D&evices\tCtrl+Shift+E",      ID_VIEW_DEVICES
         MENUITEM "Event &Log\tCtrl+Shift+L",    ID_VIEW_EVENTS
         MENUITEM "&WSL\tCtrl+Shift+W",          ID_VIEW_WSL
+        MENUITEM SEPARATOR
+        MENUITEM "&Close Tab\tCtrl+W",           ID_TAB_CLOSE
+        MENUITEM "Reopen Closed Ta&b\tCtrl+Shift+F4", ID_TAB_REOPEN
     END
     POPUP "&Process"
     BEGIN
@@ -172,6 +175,7 @@ BEGIN
         MENUITEM "Set &Affinity...",            ID_PROCESS_AFFINITY
         MENUITEM "&Efficiency Mode",            ID_PROCESS_EFFICIENCY
         MENUITEM "Add Process Ru&le...",        ID_PROCESS_ADDRULE
+        MENUITEM "Pi&n to Top",                 ID_PROCESS_PIN
         MENUITEM "Red&uce Working Set",         ID_PROCESS_EMPTYWORKINGSET
         POPUP "Adva&nced"
         BEGIN
@@ -341,6 +345,7 @@ BEGIN
         MENUITEM "Set &Affinity...",            ID_PROCESS_AFFINITY
         MENUITEM "&Efficiency Mode",            ID_PROCESS_EFFICIENCY
         MENUITEM "Add Process Ru&le...",        ID_PROCESS_ADDRULE
+        MENUITEM "Pi&n to Top",                 ID_PROCESS_PIN
         MENUITEM "Red&uce Working Set",         ID_PROCESS_EMPTYWORKINGSET
         POPUP "Adva&nced"
         BEGIN
@@ -1787,7 +1792,7 @@ BEGIN
     PUSHBUTTON      "Cancel",IDCANCEL,173,229,50,14
 END
 
-IDD_PROCESS_COLORS DIALOGEX 0, 0, 275, 265
+IDD_PROCESS_COLORS DIALOGEX 0, 0, 275, 283
 STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Process Colors"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -1807,41 +1812,45 @@ BEGIN
     CONTROL         "",IDC_PCOLOR_LIGHT3,"Button",BS_OWNERDRAW | WS_TABSTOP,118,78,50,14
     CONTROL         "",IDC_PCOLOR_DARK3,"Button",BS_OWNERDRAW | WS_TABSTOP,173,78,50,14
     PUSHBUTTON      "Default",IDC_PCOLOR_DEFAULT3,228,78,40,14
-    CONTROL         "S&uspended processes",IDC_PCOLOR_ENABLE4,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,98,106,10
+    CONTROL         "Pinne&d processes",IDC_PCOLOR_ENABLE4,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,98,106,10
     CONTROL         "",IDC_PCOLOR_LIGHT4,"Button",BS_OWNERDRAW | WS_TABSTOP,118,96,50,14
     CONTROL         "",IDC_PCOLOR_DARK4,"Button",BS_OWNERDRAW | WS_TABSTOP,173,96,50,14
     PUSHBUTTON      "Default",IDC_PCOLOR_DEFAULT4,228,96,40,14
-    CONTROL         "&Secure processes",IDC_PCOLOR_ENABLE5,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,116,106,10
+    CONTROL         "S&uspended processes",IDC_PCOLOR_ENABLE5,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,116,106,10
     CONTROL         "",IDC_PCOLOR_LIGHT5,"Button",BS_OWNERDRAW | WS_TABSTOP,118,114,50,14
     CONTROL         "",IDC_PCOLOR_DARK5,"Button",BS_OWNERDRAW | WS_TABSTOP,173,114,50,14
     PUSHBUTTON      "Default",IDC_PCOLOR_DEFAULT5,228,114,40,14
-    CONTROL         "&Protected processes",IDC_PCOLOR_ENABLE6,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,134,106,10
+    CONTROL         "&Secure processes",IDC_PCOLOR_ENABLE6,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,134,106,10
     CONTROL         "",IDC_PCOLOR_LIGHT6,"Button",BS_OWNERDRAW | WS_TABSTOP,118,132,50,14
     CONTROL         "",IDC_PCOLOR_DARK6,"Button",BS_OWNERDRAW | WS_TABSTOP,173,132,50,14
     PUSHBUTTON      "Default",IDC_PCOLOR_DEFAULT6,228,132,40,14
-    CONTROL         "&Immersive (Store) apps",IDC_PCOLOR_ENABLE7,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,152,106,10
+    CONTROL         "&Protected processes",IDC_PCOLOR_ENABLE7,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,152,106,10
     CONTROL         "",IDC_PCOLOR_LIGHT7,"Button",BS_OWNERDRAW | WS_TABSTOP,118,150,50,14
     CONTROL         "",IDC_PCOLOR_DARK7,"Button",BS_OWNERDRAW | WS_TABSTOP,173,150,50,14
     PUSHBUTTON      "Default",IDC_PCOLOR_DEFAULT7,228,150,40,14
-    CONTROL         "&.NET processes",IDC_PCOLOR_ENABLE8,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,170,106,10
+    CONTROL         "&Immersive (Store) apps",IDC_PCOLOR_ENABLE8,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,170,106,10
     CONTROL         "",IDC_PCOLOR_LIGHT8,"Button",BS_OWNERDRAW | WS_TABSTOP,118,168,50,14
     CONTROL         "",IDC_PCOLOR_DARK8,"Button",BS_OWNERDRAW | WS_TABSTOP,173,168,50,14
     PUSHBUTTON      "Default",IDC_PCOLOR_DEFAULT8,228,168,40,14
-    CONTROL         "Se&rvices",IDC_PCOLOR_ENABLE9,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,188,106,10
+    CONTROL         "&.NET processes",IDC_PCOLOR_ENABLE9,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,188,106,10
     CONTROL         "",IDC_PCOLOR_LIGHT9,"Button",BS_OWNERDRAW | WS_TABSTOP,118,186,50,14
     CONTROL         "",IDC_PCOLOR_DARK9,"Button",BS_OWNERDRAW | WS_TABSTOP,173,186,50,14
     PUSHBUTTON      "Default",IDC_PCOLOR_DEFAULT9,228,186,40,14
-    CONTROL         "Processes in &jobs",IDC_PCOLOR_ENABLE10,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,206,106,10
+    CONTROL         "Se&rvices",IDC_PCOLOR_ENABLE10,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,206,106,10
     CONTROL         "",IDC_PCOLOR_LIGHT10,"Button",BS_OWNERDRAW | WS_TABSTOP,118,204,50,14
     CONTROL         "",IDC_PCOLOR_DARK10,"Button",BS_OWNERDRAW | WS_TABSTOP,173,204,50,14
     PUSHBUTTON      "Default",IDC_PCOLOR_DEFAULT10,228,204,40,14
-    CONTROL         "&Own processes",IDC_PCOLOR_ENABLE11,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,224,106,10
+    CONTROL         "Processes in &jobs",IDC_PCOLOR_ENABLE11,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,224,106,10
     CONTROL         "",IDC_PCOLOR_LIGHT11,"Button",BS_OWNERDRAW | WS_TABSTOP,118,222,50,14
     CONTROL         "",IDC_PCOLOR_DARK11,"Button",BS_OWNERDRAW | WS_TABSTOP,173,222,50,14
     PUSHBUTTON      "Default",IDC_PCOLOR_DEFAULT11,228,222,40,14
-    PUSHBUTTON      "De&faults",IDC_DEFAULTS,7,244,50,14
-    DEFPUSHBUTTON   "OK",IDOK,164,244,50,14
-    PUSHBUTTON      "Cancel",IDCANCEL,218,244,50,14
+    CONTROL         "&Own processes",IDC_PCOLOR_ENABLE12,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,242,106,10
+    CONTROL         "",IDC_PCOLOR_LIGHT12,"Button",BS_OWNERDRAW | WS_TABSTOP,118,240,50,14
+    CONTROL         "",IDC_PCOLOR_DARK12,"Button",BS_OWNERDRAW | WS_TABSTOP,173,240,50,14
+    PUSHBUTTON      "Default",IDC_PCOLOR_DEFAULT12,228,240,40,14
+    PUSHBUTTON      "De&faults",IDC_DEFAULTS,7,262,50,14
+    DEFPUSHBUTTON   "OK",IDOK,164,262,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,218,262,50,14
 END
 
 IDD_ABOUTBOX DIALOGEX 0, 0, 213, 84
@@ -1916,7 +1925,7 @@ BEGIN
         LEFTMARGIN, 7
         RIGHTMARGIN, 268
         TOPMARGIN, 7
-        BOTTOMMARGIN, 258
+        BOTTOMMARGIN, 276
     END
 
     IDD_ABOUTBOX, DIALOG
@@ -1958,6 +1967,9 @@ BEGIN
     "E",            ID_VIEW_DEVICES,        VIRTKEY, SHIFT, CONTROL
     "L",            ID_VIEW_EVENTS,         VIRTKEY, SHIFT, CONTROL
     "W",            ID_VIEW_WSL,            VIRTKEY, SHIFT, CONTROL
+    "W",            ID_TAB_CLOSE,           VIRTKEY, CONTROL
+    VK_F4,          ID_TAB_CLOSE,           VIRTKEY, CONTROL
+    VK_F4,          ID_TAB_REOPEN,          VIRTKEY, SHIFT, CONTROL
     "R",            ID_VIEW_REGISTRY,       VIRTKEY, SHIFT, CONTROL
     "T",            ID_VIEW_THREADS,        VIRTKEY, SHIFT, CONTROL
     "M",            ID_VIEW_TIMELINE,       VIRTKEY, SHIFT, CONTROL
@@ -2402,6 +2414,9 @@ BEGIN
     ID_OPTIONS_LEAKWATCH    "Watch every process for handles, private bytes, GDI or USER objects growing steadily over 10 minutes or more (the Leaks column, the leak alert rules)\nLeak Watch"
     ID_OPTIONS_CLOSETOTRAY  "The window's close button hides the window in the tray instead of exiting (the tray icon brings it back; File > Exit exits)\nClose to Tray"
     ID_OPTIONS_PROCESSRULES "Set priority, efficiency mode, affinity or CPU sets on processes as they start, by image name\nProcess Rules"
+    ID_TAB_CLOSE            "Close the active tab (Processes stays open)\nClose Tab"
+    ID_TAB_REOPEN           "Open the tab closed last again, in its place\nReopen Closed Tab"
+    ID_PROCESS_PIN          "Keep the processes with the selected one's image name at the top of the list, whatever the sort, the filter or Hide Processes (remembered)\nPin to Top"
     ID_PROCESS_ADDRULE      "Make a rule for the selected process's image: its priority, efficiency mode, affinity or CPU sets set whenever it starts\nAdd Process Rule"
     ID_PANE_SELECTION       " "
 END

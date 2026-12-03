@@ -1213,7 +1213,7 @@ int CMainFrame::FindPage(TabType type) const {
 	return -1;
 }
 
-IView* CMainFrame::OpenTab(TabType type) {
+IView* CMainFrame::OpenTab(TabType type, int page) {
 	auto tab = FindTab(type);
 	auto [view, map] = CreateView(type);
 	ATLASSERT(view);
@@ -1225,7 +1225,8 @@ IView* CMainFrame::OpenTab(TabType type) {
 		if (!m_Font.IsNull())
 			view->OnFontChanged(m_Font);
 	}
-	m_Tabs.AddPage(view->GetHwnd(), view->GetTitle(), GetIconIndex(tab->Icon), map);
+	int count = m_Tabs.GetPageCount();
+	m_Tabs.InsertPage(page < 0 || page > count ? count : page, view->GetHwnd(), view->GetTitle(), GetIconIndex(tab->Icon), map);
 	return view;
 }
 
@@ -1234,6 +1235,8 @@ void CMainFrame::ForgetView(int page) {
 	if (!v)
 		return;
 	auto view = v->View;
+	if (v->Type != TabType::Processes)
+		m_ClosedTabs.Push(v->Type, page);
 	if (view == m_ActiveView) {
 		view->OnActivate(false);
 		m_ActiveView = nullptr;
@@ -1267,6 +1270,9 @@ LRESULT CMainFrame::OnTabClose(int /*idCtrl*/, LPNMHDR hdr, BOOL& /*bHandled*/) 
 void CMainFrame::UpdateTabCommands() {
 	for (auto& tab : s_Tabs)
 		UISetCheck(tab.CommandId, std::ranges::contains(m_Views, tab.Type, &OpenView::Type));
+	auto active = GetPageView(m_Tabs.GetActivePage());
+	UIEnable(ID_TAB_CLOSE, active && active->Type != TabType::Processes);
+	UIEnable(ID_TAB_REOPEN, m_ClosedTabs.CanPop([&](TabType type) { return FindPage(type) >= 0; }));
 }
 
 void CMainFrame::SaveTabs() {
@@ -1449,6 +1455,8 @@ LRESULT CMainFrame::OnPageActivated(int /*idCtrl*/, LPNMHDR hdr, BOOL& /*bHandle
 	m_ActiveView = view;
 	if (view)
 		view->OnActivate(true);
+	// Close Tab: not for Processes
+	UpdateTabCommands();
 	return 0;
 }
 
@@ -1586,6 +1594,22 @@ LRESULT CMainFrame::OnHotKey(UINT /*uMsg*/, WPARAM wParam, LPARAM /*lParam*/, BO
 		if (auto popup = ::GetLastActivePopup(m_hWnd); popup != m_hWnd)
 			::SetForegroundWindow(popup);
 	}
+	return 0;
+}
+
+LRESULT CMainFrame::OnCloseTab(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+	CloseTab(m_Tabs.GetActivePage());
+	return 0;
+}
+
+LRESULT CMainFrame::OnReopenTab(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+	// a tab opened again since (from the Details menu, Go to...) is passed over
+	ClosedTabs<TabType>::Entry entry;
+	if (!m_ClosedTabs.Pop([&](TabType type) { return FindPage(type) >= 0; }, entry))
+		return 0;
+	OpenTab(entry.Tab, entry.Page);
+	UpdateTabCommands();
+	SaveTabs();
 	return 0;
 }
 

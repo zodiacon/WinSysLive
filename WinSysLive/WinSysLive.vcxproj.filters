@@ -500,6 +500,12 @@
     <ClInclude Include="FilterQuery.h">
       <Filter>Helpers</Filter>
     </ClInclude>
+    <ClInclude Include="PinnedProcesses.h">
+      <Filter>Helpers</Filter>
+    </ClInclude>
+    <ClInclude Include="ClosedTabs.h">
+      <Filter>Helpers</Filter>
+    </ClInclude>
     <ClInclude Include="BarFont.h">
       <Filter>Helpers</Filter>
     </ClInclude>

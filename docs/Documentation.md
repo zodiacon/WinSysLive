@@ -61,8 +61,10 @@ downloaded from a symbol server.
 
 The window holds tabs. **Processes** is always open; the others open and close from the **Details** menu (or the toolbar's
 buttons, or their shortcuts): choosing a closed tab opens it, choosing an open tab that isn't active activates it, and
-choosing the active tab closes it. A tab's close button closes it too. Drag tabs to reorder them. The open tabs, their
-order and the active one are remembered.
+choosing the active tab closes it. A tab's close button closes it too, and so does **Details > Close Tab** (Ctrl+W or
+Ctrl+F4) for the active tab. **Details > Reopen Closed Tab** (Ctrl+Shift+F4) opens the tab closed last again, where it was;
+again for the one before it (up to 20, while the window is open; a tab opened again meanwhile is passed over). Drag
+tabs to reorder them. The open tabs, their order and the active one are remembered.
 
 Everything refreshes together at the **update interval** (View > Update Interval: 0.5, 1, 2 or 5 seconds, or **Other...** for
 an interval of your own, from 0.1 to 60 seconds, such as 0.25 or 10).
@@ -112,9 +114,16 @@ The processes as a tree (each under its parent) or a flat list (**View > Process
 
 ### Row colors
 
-Each process gets the color of the first kind that applies, in this order: Exited, New, Suspended, Secure (IUM),
-Protected, Immersive (Store apps), .NET, Services, Jobs, Own (your own processes). **Options > Process Colors...** turns
-each kind on or off and sets its light and dark mode colors.
+Each process gets the color of the first kind that applies, in this order: Exited, New, Tampered, Pinned, Suspended,
+Secure (IUM), Protected, Immersive (Store apps), .NET, Services, Jobs, Own (your own processes). **Options > Process
+Colors...** turns each kind on or off and sets its light and dark mode colors.
+
+### Pinned processes
+
+**Process > Pin to Top** (also in a process's menu) pins the selected process's image name: every process with that
+name stays at the top of the list, in either sort direction and unsorted too, and is shown whatever the filter box
+and **View > Hide Processes** leave out. In the tree, a pinned process's branch comes first (its ancestors with it).
+Pinned processes get the Pinned row color. Choose it again to unpin the name. Pinned names are remembered.
 
 ### Columns
 
@@ -601,6 +610,8 @@ When installed with WinGet, update with `winget upgrade ScorpioSoftware.WinSysLi
 | Ctrl+1 ... Ctrl+9, Ctrl+0 | Processes, Services, Performance, Users, Network, Kernel Modules, Drivers, RPC/ALPC, Zombie Processes, Object Types |
 | Ctrl+Shift+O / P / D / H | Object Manager, Pool Tags, Disk, History |
 | Ctrl+Shift+A / E / L / W / R | Autoruns, Devices, Event Log, WSL, Registry |
+| Ctrl+W, Ctrl+F4 | Close the active tab |
+| Ctrl+Shift+F4 | Reopen the tab closed last |
 | Ctrl+Q | Command palette |
 | Ctrl+Shift+Q | Search |
 | Ctrl+Shift+N | Snapshots |

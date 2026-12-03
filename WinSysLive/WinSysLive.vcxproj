@@ -554,6 +554,8 @@
     <ClInclude Include="FilterBox.h" />
     <ClInclude Include="ListMenu.h" />
     <ClInclude Include="FilterQuery.h" />
+    <ClInclude Include="PinnedProcesses.h" />
+    <ClInclude Include="ClosedTabs.h" />
     <ClInclude Include="BarFont.h" />
     <ClInclude Include="DpiLayout.h" />
     <ClInclude Include="RunDlg.h" />

@@ -11,6 +11,7 @@
 #include "ProcessDetails.h"
 #include "ProcessColors.h"
 #include "FilterBox.h"
+#include "PinnedProcesses.h"
 #include "Symbols.h"
 #include "SignatureVerifier.h"
 #include "IntegrityChecker.h"
@@ -100,6 +101,7 @@ public:
 		COMMAND_ID_HANDLER(ID_PROCESS_AFFINITY, OnSetAffinity)
 		COMMAND_ID_HANDLER(ID_PROCESS_EFFICIENCY, OnEfficiencyMode)
 		COMMAND_ID_HANDLER(ID_PROCESS_ADDRULE, OnAddRule)
+		COMMAND_ID_HANDLER(ID_PROCESS_PIN, OnPin)
 		COMMAND_ID_HANDLER(ID_PROCESS_GOTOFILELOCATION, OnGoToFileLocation)
 		COMMAND_ID_HANDLER(ID_VT_REPORT, OnVirusTotalCommand)
 		COMMAND_ID_HANDLER(ID_VT_CHECK, OnVirusTotalCommand)
@@ -164,6 +166,8 @@ private:
 		int64_t PrevIoBytes{ -1 }, PrevNetBytes{ -1 };	// -1: no previous update (for the I/O and network rates)
 		// a value that's queried (or summed) rather than read from the snapshot, taken once before a sort by its column
 		int64_t SortValue{ 0 };
+		// pinned, or the ancestor of a pinned process in the tree: sorted first (see UpdatePinRanks)
+		bool PinRank{ false };
 	};
 
 	LRESULT OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
@@ -198,6 +202,8 @@ private:
 	void SetGroupsAffinity(WinSys::Process& process, std::vector<WinSys::SystemInfo::ProcessorGroup> const& groups);
 	LRESULT OnEfficiencyMode(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnAddRule(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
+	// Process > Pin to Top: the selected process's image name pinned or unpinned
+	LRESULT OnPin(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnGoToFileLocation(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnVirusTotalCommand(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnCreateDump(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
@@ -314,6 +320,13 @@ private:
 	// ensureVisible: scroll to it; otherwise the scroll position stays
 	void RestoreSelection(WinSys::ProcessOrThreadKey const* key, bool ensureVisible);
 	void Sort();
+	// a sort column, or pinned processes to keep at the top
+	bool NeedsSort() const;
+	// sorts now if the list is shown, else when it is (m_SortPending)
+	void SortOrDefer();
+	// PinRank: the pinned processes and, in tree mode, their ancestors, so a pinned process's branch comes first
+	void UpdatePinRanks();
+	bool IsPinned(ProcessItem const& item) const;
 	// the sort column and direction, in the ProcessSort setting
 	void LoadSort();
 	void SaveSort() const;
@@ -379,6 +392,7 @@ private:
 	bool m_SortAscending{ true };
 	bool m_SortPending{ false };	// refreshed while hidden: sorted when shown
 	bool m_TreeMode{ true };
+	PinnedProcesses m_Pinned;	// the ProcessPinned setting
 	// View > Hide Processes (the ProcessHide* settings)
 	bool m_HideOtherUsers{ false }, m_HideServices{ false }, m_HideWindows{ false }, m_HideSigned{ false };
 	std::wstring m_WindowsDirectory;	// with a backslash at the end

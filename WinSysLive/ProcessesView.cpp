@@ -176,6 +176,7 @@ LRESULT CProcessesView::OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lPar
 	ListViewHelper::EnableColumnDpiScaling(m_Tree.GetListCtrl());
 
 	LoadSort();
+	m_Pinned = PinnedProcesses(AppSettings::Get().ProcessPinned());
 	SetColumns(LoadColumns());
 	m_CellGraphs.SetDataCallback([this](GraphCtrl::CellRef const& cell, GraphCtrl::CellData& data) {
 		auto item = reinterpret_cast<ProcessItem*>(m_Tree.GetItemData((HTLITEM)cell.Item));
@@ -689,6 +690,8 @@ void CProcessesView::SetFixedKinds(ProcessItem& item) const {
 		kinds |= ProcessKind::Job;
 	if (!m_CurrentUser.empty() && ::_wcsicmp(p.GetUser().c_str(), m_CurrentUser.c_str()) == 0)
 		kinds |= ProcessKind::Own;
+	if (m_Pinned.Contains(p.GetImageName()))
+		kinds |= ProcessKind::Pinned;
 	item.Kinds = kinds;
 }
 
@@ -814,7 +817,14 @@ bool CProcessesView::IsWindowsProcess(ProcessInfoEx& process) const {
 	return !m_WindowsDirectory.empty() && ::_wcsnicmp(path.c_str(), m_WindowsDirectory.c_str(), m_WindowsDirectory.size()) == 0;
 }
 
+bool CProcessesView::IsPinned(ProcessItem const& item) const {
+	return (item.Kinds & ProcessKind::Pinned) != ProcessKind::None;
+}
+
 bool CProcessesView::IsHidden(ProcessItem const& item) {
+	// a pinned process is always shown
+	if (IsPinned(item))
+		return false;
 	auto& p = *item.Process;
 	// processes whose user can't be read (most of the system's, not elevated) aren't the user's own either
 	if (m_HideOtherUsers && !m_CurrentUser.empty() && (item.Kinds & ProcessKind::Own) == ProcessKind::None)
@@ -953,12 +963,7 @@ LRESULT CProcessesView::OnSigned(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lPar
 	auto selectedKey = selected ? std::optional(selected->Process->Key) : std::nullopt;
 	m_Tree.BeginUpdate();
 	UpdateHidden();
-	if (m_SortColumn >= 0) {
-		if (m_Active)
-			Sort();
-		else
-			m_SortPending = true;
-	}
+	SortOrDefer();
 	m_Tree.EndUpdate();
 	RestoreSelection(selectedKey ? &*selectedKey : nullptr, AppSettings::Get().ProcessKeepSelectionVisible());
 	UpdateFilterStatus();
@@ -969,6 +974,9 @@ bool CProcessesView::Matches(ProcessItem& item) {
 	item.Hidden = IsHidden(item);
 	if (item.Hidden)
 		return false;
+	// whatever the filter's text
+	if (IsPinned(item))
+		return true;
 	auto& query = m_Filter.GetQuery();
 	if (query.IsEmpty())
 		return true;
@@ -1055,7 +1063,7 @@ void CProcessesView::BuildItems() {
 	UpdateDotNet(true);
 	InsertItems();
 
-	if (m_SortColumn >= 0)
+	if (NeedsSort())
 		Sort();
 	m_Tree.EndUpdate();
 
@@ -1072,7 +1080,7 @@ void CProcessesView::RebuildTree() {
 	for (auto& [key, item] : m_Items)
 		item.Item = nullptr;
 	InsertItems();
-	if (m_SortColumn >= 0)
+	if (NeedsSort())
 		Sort();
 	m_Tree.EndUpdate();
 
@@ -1199,12 +1207,7 @@ void CProcessesView::OnRefresh(bool /*active*/) {
 	UpdateHidden();
 
 	// values change on every update, so the order may too; a hidden list is sorted when it's shown
-	if (m_SortColumn >= 0) {
-		if (m_Active)
-			Sort();
-		else
-			m_SortPending = true;
-	}
+	SortOrDefer();
 	m_Tree.EndUpdate();
 
 	RestoreSelection(selectedKey ? &*selectedKey : nullptr, AppSettings::Get().ProcessKeepSelectionVisible());
@@ -1493,8 +1496,41 @@ void CProcessesView::SaveSort() const {
 	settings.Save();
 }
 
+bool CProcessesView::NeedsSort() const {
+	return m_SortColumn >= 0 || !m_Pinned.IsEmpty();
+}
+
+void CProcessesView::SortOrDefer() {
+	if (!NeedsSort())
+		return;
+	if (m_Active)
+		Sort();
+	else
+		m_SortPending = true;
+}
+
+void CProcessesView::UpdatePinRanks() {
+	for (auto& [key, item] : m_Items)
+		item.PinRank = false;
+	if (m_Pinned.IsEmpty())
+		return;
+	for (auto& [key, item] : m_Items) {
+		if (!item.Item || !IsPinned(item))
+			continue;
+		item.PinRank = true;
+		// in tree mode its ancestors lead the way to it (in flat mode there are none)
+		for (auto hParent = m_Tree.GetParentItem(item.Item); hParent && hParent != TLV_ROOT; hParent = m_Tree.GetParentItem(hParent)) {
+			auto parent = reinterpret_cast<ProcessItem*>(m_Tree.GetItemData(hParent));
+			if (!parent || parent->PinRank)
+				break;
+			parent->PinRank = true;
+		}
+	}
+}
+
 void CProcessesView::Sort() {
 	m_SortPending = false;
+	UpdatePinRanks();
 	// a queried value once per item, not twice per comparison
 	if (auto column = (Column)m_SortColumn; m_SortColumn >= 0 && IsQueriedColumn(column))
 		for (auto& [key, item] : m_Items)
@@ -1535,6 +1571,11 @@ int CALLBACK CProcessesView::CompareItems(HTLITEM h1, HTLITEM h2, LPARAM lParam)
 	auto view = reinterpret_cast<CProcessesView*>(lParam);
 	auto& item1 = *reinterpret_cast<ProcessItem*>(view->m_Tree.GetItemData(h1));
 	auto& item2 = *reinterpret_cast<ProcessItem*>(view->m_Tree.GetItemData(h2));
+	// pinned first in either direction; unsorted, the rest keep their order (the sort is stable)
+	if (item1.PinRank != item2.PinRank)
+		return item1.PinRank ? -1 : 1;
+	if (view->m_SortColumn < 0)
+		return 0;
 	auto result = view->CompareProcesses(item1, item2);
 	return view->m_SortAscending ? result : -result;
 }
@@ -1716,6 +1757,8 @@ void CProcessesView::UpdateUI() {
 	ui.UIEnable(ID_PROCESS_CRITICAL, m_Active && CanSetCritical(item));
 	ui.UISetCheck(ID_PROCESS_CRITICAL, live && item->Process->IsCritical().value_or(false));
 	ui.UIEnable(ID_PROCESS_GOTOFILELOCATION, m_Active && item && !item->Process->GetImagePath().empty());
+	ui.UIEnable(ID_PROCESS_PIN, m_Active && item && !item->Process->GetImageName().empty());
+	ui.UISetCheck(ID_PROCESS_PIN, m_Active && item && IsPinned(*item));
 	// the Services view has Properties too (its OnFrameIdle)
 	if (m_Active)
 		ui.UIEnable(ID_VIEW_PROPERTIES, item && !item->Terminated);
@@ -1796,6 +1839,8 @@ void CProcessesView::ShowRowMenu(CPoint pt) {
 	popup.EnableMenuItem(ID_PROCESS_CRITICAL, MF_BYCOMMAND | (CanSetCritical(item) ? MF_ENABLED : MF_GRAYED));
 	popup.CheckMenuItem(ID_PROCESS_CRITICAL, MF_BYCOMMAND | (live && item->Process->IsCritical().value_or(false) ? MF_CHECKED : MF_UNCHECKED));
 	popup.EnableMenuItem(ID_PROCESS_GOTOFILELOCATION, MF_BYCOMMAND | (item->Process->GetImagePath().empty() ? MF_GRAYED : MF_ENABLED));
+	popup.EnableMenuItem(ID_PROCESS_PIN, MF_BYCOMMAND | (item->Process->GetImageName().empty() ? MF_GRAYED : MF_ENABLED));
+	popup.CheckMenuItem(ID_PROCESS_PIN, MF_BYCOMMAND | (IsPinned(*item) ? MF_CHECKED : MF_UNCHECKED));
 	popup.EnableMenuItem(ID_VIEW_PROPERTIES, MF_BYCOMMAND | (item->Terminated ? MF_GRAYED : MF_ENABLED));
 	popup.SetMenuDefaultItem(ID_VIEW_PROPERTIES);
 	for (int i = 0; i < _countof(s_Priorities); i++) {
@@ -2255,6 +2300,30 @@ LRESULT CProcessesView::OnEfficiencyMode(WORD /*wNotifyCode*/, WORD /*wID*/, HWN
 	if (!process->SetEfficiencyMode(!item->Process->GetEfficiencyMode().value_or(false)))
 		ShowError(L"Setting the efficiency mode");
 	UpdateUI();
+	return 0;
+}
+
+LRESULT CProcessesView::OnPin(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+	auto selected = GetSelectedProcess();
+	if (!selected || selected->Process->GetImageName().empty())
+		return 0;
+	m_Pinned.Toggle(selected->Process->GetImageName());
+	auto& settings = AppSettings::Get();
+	settings.ProcessPinned(m_Pinned.ToText());
+	settings.Save();
+
+	// every process with the name (the exited ones still shown too), then the tree again: the filter and the Hide
+	// options let a pinned process through, and the sort puts it first
+	for (auto& [key, item] : m_Items) {
+		if (m_Pinned.Contains(item.Process->GetImageName()))
+			item.Kinds |= ProcessKind::Pinned;
+		else
+			item.Kinds &= ~ProcessKind::Pinned;
+	}
+	RebuildTree();
+	UpdateUI();
+	if (IsFiltering())
+		UpdateFilterStatus();
 	return 0;
 }
 

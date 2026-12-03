@@ -15,6 +15,7 @@ enum class ProcessKind : uint16_t {
 	Suspended = 256,	// every thread suspended (checked on every refresh)
 	Own = 512,			// running as the app's user
 	Tampered = 1024,	// its image isn't its file's (IntegrityChecker: replaced, another file's, rewritten headers)
+	Pinned = 2048,		// its image name is pinned (Process > Pin to Top)
 };
 DEFINE_ENUM_FLAG_OPERATORS(ProcessKind);
 

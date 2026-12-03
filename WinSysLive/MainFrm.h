@@ -10,6 +10,7 @@
 #include <NativeCustomTabView.h>
 #include <TabViewHelper.h>
 #include "Interfaces.h"
+#include "ClosedTabs.h"
 #include "FindHandleDlg.h"
 #include "TrayIcons.h"
 #include "ProcessRuleRunner.h"
@@ -119,6 +120,8 @@ public:
 		COMMAND_ID_HANDLER(ID_VIEW_WSL, OnViewTab)
 		COMMAND_ID_HANDLER(ID_VIEW_REGISTRY, OnViewTab)
 		COMMAND_ID_HANDLER(ID_VIEW_EVENTS, OnViewTab)
+		COMMAND_ID_HANDLER(ID_TAB_CLOSE, OnCloseTab)
+		COMMAND_ID_HANDLER(ID_TAB_REOPEN, OnReopenTab)
 		COMMAND_ID_HANDLER(ID_APP_ABOUT, OnAppAbout)
 		COMMAND_RANGE_HANDLER(ID_THEME_LIGHT, ID_THEME_SYSTEM, OnTheme)
 		COMMAND_ID_HANDLER(ID_OPTIONS_FONT, OnFont)
@@ -199,6 +202,10 @@ public:
 	LRESULT OnPageActivated(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
 	// a tab's close button: 0 lets the tab view remove the page (and destroy the view), 1 keeps it
 	LRESULT OnTabClose(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
+	// Details > Close Tab (Ctrl+W, Ctrl+F4): the active tab, unless it's Processes
+	LRESULT OnCloseTab(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
+	// Details > Reopen Closed Tab (Ctrl+Shift+F4): the last tab closed that isn't open again, where it was
+	LRESULT OnReopenTab(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnToolTipText(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
 	LRESULT OnFileExit(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnRun(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
@@ -380,7 +387,8 @@ private:
 	// the page with the tab type, or -1 if it's closed
 	int FindPage(TabType type) const;
 	// creates the view and adds its tab (activated); its view
-	IView* OpenTab(TabType type);
+	// page: where among the tabs (clamped), -1 last
+	IView* OpenTab(TabType type, int page = -1);
 	// removes the tab, which destroys its view (not Processes)
 	void CloseTab(int page);
 	// before a page is removed: the frame stops talking to its view
@@ -474,6 +482,7 @@ private:
 	std::unordered_map<UINT, int> m_IconIndices;
 	std::unordered_map<std::wstring, int> m_ProcessIcons;	// image path (lowercase) to image list index
 	std::vector<OpenView> m_Views;	// the open tabs' views, in no particular order
+	ClosedTabs<TabType> m_ClosedTabs;	// for Reopen Closed Tab (ForgetView adds them); not saved
 	IView* m_ActiveView{ nullptr };
 	bool m_Started{ false };	// OnCreate is done: a view opened from now on gets the theme and font itself
 	std::wstring m_TipText;	// a toolbar tooltip from the active view (OnToolTipText)
