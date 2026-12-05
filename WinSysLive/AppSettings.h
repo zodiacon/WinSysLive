@@ -62,6 +62,8 @@ struct AppSettings : Settings {
 		SETTING(WslLowerPane, 0, SettingType::Bool);	// the WSL tab's lower pane (the selected process's details)
 		SETTING(WslSplitterPos, 60, SettingType::Int32);	// percent of the WSL tab's height for the tree
 		SETTING_STRING(WslThreadColumns, L"");	// the WSL tab's lower pane's Threads page
+		SETTING_STRING(WslFileColumns, L"");	// its File Descriptors page
+		SETTING_STRING(WslModuleColumns, L"");	// its Modules page
 		SETTING_STRING(RegistryColumns, L"");	// the Registry tab
 		SETTING_STRING(EventColumns, L"");	// the Events tab
 		SETTING(EventsWarnings, 1, SettingType::Bool);
@@ -162,6 +164,8 @@ struct AppSettings : Settings {
 	DEF_SETTING(WslLowerPane, int)
 	DEF_SETTING(WslSplitterPos, int)
 	DEF_SETTING_STRING(WslThreadColumns)
+	DEF_SETTING_STRING(WslFileColumns)
+	DEF_SETTING_STRING(WslModuleColumns)
 	DEF_SETTING_STRING(RegistryColumns)
 	DEF_SETTING_STRING(EventColumns)
 	DEF_SETTING(EventsWarnings, int)

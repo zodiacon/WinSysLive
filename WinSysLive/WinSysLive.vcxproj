@@ -524,6 +524,8 @@
     <ClCompile Include="WslView.cpp" />
     <ClCompile Include="WslLowerPane.cpp" />
     <ClCompile Include="WslThreadsPage.cpp" />
+    <ClCompile Include="WslFilesPage.cpp" />
+    <ClCompile Include="WslModulesPage.cpp" />
     <ClCompile Include="RegistryView.cpp" />
     <ClCompile Include="EventsView.cpp" />
     <ClCompile Include="EventDetailsDlg.cpp" />
@@ -682,6 +684,9 @@
     <ClInclude Include="WslView.h" />
     <ClInclude Include="WslLowerPane.h" />
     <ClInclude Include="WslThreadsPage.h" />
+    <ClInclude Include="WslFilesPage.h" />
+    <ClInclude Include="WslModulesPage.h" />
+    <ClInclude Include="WslListPage.h" />
     <ClInclude Include="RegistryView.h" />
     <ClInclude Include="EventsView.h" />
     <ClInclude Include="EventDetailsDlg.h" />

@@ -165,6 +165,12 @@
     <ClCompile Include="WslThreadsPage.cpp">
       <Filter>Pages</Filter>
     </ClCompile>
+    <ClCompile Include="WslFilesPage.cpp">
+      <Filter>Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="WslModulesPage.cpp">
+      <Filter>Pages</Filter>
+    </ClCompile>
     <ClCompile Include="RegistryView.cpp">
       <Filter>Views</Filter>
     </ClCompile>
@@ -627,6 +633,15 @@
       <Filter>Views</Filter>
     </ClInclude>
     <ClInclude Include="WslThreadsPage.h">
+      <Filter>Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="WslFilesPage.h">
+      <Filter>Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="WslModulesPage.h">
+      <Filter>Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="WslListPage.h">
       <Filter>Pages</Filter>
     </ClInclude>
     <ClInclude Include="RegistryView.h">
