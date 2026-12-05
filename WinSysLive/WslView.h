@@ -8,6 +8,8 @@
 #include <WinSys/Wsl.h>
 #include "ColumnLayout.h"
 #include "FilterBox.h"
+#include "WslLowerPane.h"
+#include <CustomSplitterWindow.h>
 #include <thread>
 #include <mutex>
 #include <condition_variable>
@@ -23,7 +25,9 @@
 // processes are green and exited ones red for a while. Show Threads (the toolbar's, the WslShowThreads setting) has the
 // helper read every thread's stat too, and puts a process's threads under it, before its child processes (a thread's
 // TID in the PID column, its process's PID in Parent PID). The context menu: Terminate (SIGTERM) and Kill (SIGKILL), as
-// root in the distribution, after a confirmation; Copy, Copy Command Line.
+// root in the distribution, after a confirmation; Copy, Copy Command Line. The helpers run as root, so the lower pane
+// (Lower Pane, Ctrl+L: CWslLowerPane, below the tree in a splitter) can show any process's details: the selected
+// process's (a thread's row: its process's), asked of its distribution's helper with each frame, for the page shown.
 //
 class CWslView :
 	public CViewBase<CWslView> {
@@ -32,6 +36,8 @@ public:
 
 	CString GetTitle() const override;
 	bool CanCopy() const override {
+		if (m_LowerPane && m_Pane.HasFocus())
+			return m_Pane.CanCopy();
 		return GetSelectedRow() != nullptr;
 	}
 	HWND GetExportList() override {
@@ -44,14 +50,17 @@ public:
 		return item ? m_Tree.GetCellText(item, 0) : std::wstring();
 	}
 	void OnActivate(bool active) override;
+	void OnFrameIdle() override;
 	void OnRefresh(bool active) override;
 	void OnThemeChanged(bool dark) override;
 	void OnFontChanged(HFONT font) override;
 	void SaveSettings() override {
 		SaveColumns();
+		SaveLayout();
 	}
 	void OnDpiChanged(UINT /*dpi*/) override {
 		m_Tree.SetImageList(Frame()->GetImageList(), LVSIL_SMALL);
+		m_Pane.ResetImageList();
 		LayoutBar();
 	}
 	// the toolbar's band takes the rest of the row (the rebar gives a row's extra width to its first band, the filter's)
@@ -64,11 +73,13 @@ public:
 		MESSAGE_HANDLER(WM_DESTROY, OnDestroy)
 		MESSAGE_HANDLER(WM_CONTEXTMENU, OnContextMenu)
 		MESSAGE_HANDLER(WM_WSL_RUNNING, OnRunning)
+		MESSAGE_HANDLER(WM_TIMER, OnTimer)
 		COMMAND_HANDLER(IDC_VIEW_FILTER, EN_CHANGE, OnFilterChanged)
 		// the toolbar's, which comes to the view itself (through the rebar), not routed by the frame
 		COMMAND_ID_HANDLER(ID_WSL_SHOWTHREADS, OnShowThreads)
 		NOTIFY_CODE_HANDLER(TLVN_GETDISPINFO, OnGetDispInfo)
 		NOTIFY_CODE_HANDLER(TLVN_SORT, OnSort)
+		NOTIFY_CODE_HANDLER(TLVN_SELCHANGED, OnSelectionChanged)
 		NOTIFY_CODE_HANDLER(NM_RCLICK, OnRightClick)
 		NOTIFY_CODE_HANDLER(NM_CUSTOMDRAW, OnCustomDraw)
 		CHAIN_MSG_MAP(CViewBase<CWslView>)
@@ -78,6 +89,7 @@ public:
 		COMMAND_ID_HANDLER(ID_VIEW_SELECTCOLUMNS, OnSelectColumns)
 		COMMAND_ID_HANDLER(ID_COLUMN_HIDE, OnHideColumn)
 		COMMAND_ID_HANDLER(ID_COLUMN_RESET, OnResetColumns)
+		COMMAND_ID_HANDLER(ID_VIEW_LOWERPANE, OnToggleLowerPane)
 		CHAIN_MSG_MAP_ALT(CViewBase<CWslView>, 1)
 	END_MSG_MAP()
 
@@ -163,6 +175,18 @@ private:
 	LRESULT OnFind(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnFilterChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnShowThreads(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
+	LRESULT OnToggleLowerPane(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
+	LRESULT OnSelectionChanged(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
+	LRESULT OnTimer(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
+
+	// the lower pane follows the selection (a thread's row: its process; a distribution's: none)
+	void UpdateDetails();
+	// asks the target's helper for a frame with the pane's details now (a new target or page), not at the next refresh
+	void RequestDetails();
+	// the helper's request for a refresh: the threads if shown, and the pane's details if its target is the helper's
+	void Request(std::wstring const& distro, Monitor& monitor);
+	// the splitter's position and the pane's columns
+	void SaveLayout() const;
 
 	// the toolbar's images, font and band for the DPI
 	void LayoutBar();
@@ -193,7 +217,14 @@ private:
 	void ShowContextMenu(Row const& row, POINT pt);
 	void Signal(Row const& row, PCWSTR signal, PCWSTR verb);
 
+	// the tree on top; the lower pane (the selected process's details) can be hidden
+	CCustomHorSplitterWindow m_Splitter;
 	CTreeListViewCtrl m_Tree;
+	CWslLowerPane m_Pane;
+	bool m_LowerPane{ false };
+	// the pane follows a selection change after a pause, so moving through the tree with the keyboard doesn't ask the
+	// helper for every process's details on the way
+	enum { DetailsTimerId = 1, DetailsDelay = 150 };
 	CFilterBox m_Filter;
 	// node-based maps: Row* (the items' data) stays valid
 	std::unordered_map<std::wstring, Row> m_Distros;

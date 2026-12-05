@@ -49,20 +49,29 @@ LRESULT CWslView::OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, 
 	static_assert(_countof(s_Columns) == (int)Column::_Count);
 
 	CreateSimpleReBar(ATL_SIMPLE_REBAR_NOBORDER_STYLE);
-	m_hWndClient = m_Tree.Create(m_hWnd, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
+	auto& settings = AppSettings::Get();
+	m_hWndClient = m_Splitter.Create(m_hWnd, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
+	// the splitter forwards the tree's notifications (WM_NOTIFY) to this view
+	m_Tree.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
 	m_Tree.GetListCtrl().ModifyStyle(0, LVS_SHAREIMAGELISTS);
 	m_Tree.SetImageList(Frame()->GetImageList(), LVSIL_SMALL);
 	m_Tree.SetCallbackMode(true);
 	SuspendHookWhilePainting(m_Tree.GetListCtrl());
 	ListViewHelper::EnableColumnDpiScaling(m_Tree.GetListCtrl());
-	SetColumns(ColumnLayout::Parse(AppSettings::Get().WslColumns(), s_Columns));
+	SetColumns(ColumnLayout::Parse(settings.WslColumns(), s_Columns));
+	m_Pane.Create(m_Splitter, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
+	m_Pane.Init(Frame(), [this] { RequestDetails(); });
+	m_Splitter.SetSplitterPanes(m_Tree, m_Pane);
+	m_Splitter.SetSplitterPosPct(std::clamp(settings.WslSplitterPos(), 10, 90), false);
+	m_LowerPane = settings.WslLowerPane() != 0;
+	m_Splitter.SetSinglePaneMode(m_LowerPane ? SPLIT_PANE_NONE : SPLIT_PANE_TOP);
 	m_Filter.Create(m_hWndToolBar, IDC_VIEW_FILTER, 360, L"Filter: process, PID, user, command line or distribution (Ctrl+F)",
 		m_Tree.GetListCtrl(), [this](auto&) {
 			ArrangeTree();
 			UpdateStatus();
 		});
 	AddSimpleReBarBand(m_Filter.GetHwnd(), nullptr, FALSE, m_Filter.GetWidth());
-	m_ShowThreads = AppSettings::Get().WslShowThreads() != 0;
+	m_ShowThreads = settings.WslShowThreads() != 0;
 	m_Bar = ToolbarHelper::CreateAndInitToolBar(m_hWndToolBar, s_BarButtons, _countof(s_BarButtons), BarImageSize);
 	m_BarFont.Apply(m_Bar);
 	AddSimpleReBarBand(m_Bar, nullptr, FALSE);
@@ -100,6 +109,7 @@ LRESULT CWslView::OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, 
 
 LRESULT CWslView::OnDestroy(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& bHandled) {
 	SaveColumns();
+	SaveLayout();
 	m_Poller.request_stop();
 	m_Poller.join();
 	// an answer posted before the thread stopped
@@ -159,7 +169,7 @@ LRESULT CWslView::OnShowThreads(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndC
 		// a frame with them now, rather than after the request already made
 		for (auto& [name, monitor] : m_Monitors)
 			if (monitor.Helper->IsRunning() && monitor.Helper->GetSystem())
-				monitor.Helper->Request(true);
+				Request(name, monitor);
 	}
 	else {
 		m_Tree.BeginUpdate();
@@ -181,14 +191,100 @@ void CWslView::RemoveThreads() {
 void CWslView::OnActivate(bool active) {
 	m_Active = active;
 	Frame()->GetUI().UIEnable(ID_VIEW_SELECTCOLUMNS, active);
+	// the Processes view's command too; enabled while either is active (OnFrameIdle keeps it so)
+	Frame()->GetUI().UIEnable(ID_VIEW_LOWERPANE, active);
+	if (active)
+		Frame()->GetUI().UISetCheck(ID_VIEW_LOWERPANE, m_LowerPane);
 	if (active) {
 		UpdateStatus();
 		m_Tree.SetFocus();
 	}
 }
 
+void CWslView::OnFrameIdle() {
+	// the Processes view disables it when it updates its commands, which it may do while hidden (a refresh)
+	auto& ui = Frame()->GetUI();
+	ui.UIEnable(ID_VIEW_LOWERPANE, true);
+	ui.UISetCheck(ID_VIEW_LOWERPANE, m_LowerPane);
+}
+
+void CWslView::SaveLayout() const {
+	// the splitter keeps its position while the lower pane is hidden
+	auto& settings = AppSettings::Get();
+	settings.WslSplitterPos(m_Splitter.GetSplitterPosPct());
+	settings.Save();
+	m_Pane.SaveColumns();
+}
+
+LRESULT CWslView::OnToggleLowerPane(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+	m_LowerPane = !m_LowerPane;
+	m_Splitter.SetSinglePaneMode(m_LowerPane ? SPLIT_PANE_NONE : SPLIT_PANE_TOP);
+	if (m_LowerPane)
+		UpdateDetails();
+	else
+		m_Pane.SetProcess(std::nullopt);	// asked again (and shown afresh) when the pane is shown
+	auto& settings = AppSettings::Get();
+	settings.WslLowerPane(m_LowerPane);
+	settings.Save();
+	Frame()->GetUI().UISetCheck(ID_VIEW_LOWERPANE, m_LowerPane);
+	return 0;
+}
+
+LRESULT CWslView::OnSelectionChanged(int /*idCtrl*/, LPNMHDR /*hdr*/, BOOL& /*bHandled*/) {
+	if (m_LowerPane)
+		SetTimer(DetailsTimerId, DetailsDelay);
+	return 0;
+}
+
+LRESULT CWslView::OnTimer(UINT /*uMsg*/, WPARAM id, LPARAM /*lParam*/, BOOL& bHandled) {
+	if (id != DetailsTimerId) {
+		bHandled = FALSE;
+		return 0;
+	}
+	KillTimer(DetailsTimerId);
+	UpdateDetails();
+	return 0;
+}
+
+void CWslView::UpdateDetails() {
+	if (!m_LowerPane)
+		return;
+	std::optional<CWslLowerPane::Target> target;
+	if (auto row = GetSelectedRow(); row && !row->IsDistro) {
+		Row const* process = row;
+		if (row->IsThread) {
+			auto it = row->Parent ? m_Processes.find(*row->Parent) : m_Processes.end();
+			process = it != m_Processes.end() ? &it->second : nullptr;
+		}
+		// an exited one too, while its row stays: the helper says it's gone (or its PID another's), and the page says so
+		if (process)
+			target = CWslLowerPane::Target{ process->Distro, process->Process.Pid, process->Process.StartTicks };
+	}
+	if (target == m_Pane.GetProcess())
+		return;
+	m_Pane.SetProcess(std::move(target));
+	RequestDetails();
+}
+
+void CWslView::RequestDetails() {
+	auto& target = m_Pane.GetProcess();
+	if (!m_LowerPane || !target)
+		return;
+	if (auto it = m_Monitors.find(target->Distro); it != m_Monitors.end() && it->second.Helper->IsRunning() && it->second.Helper->GetSystem())
+		Request(it->first, it->second);
+}
+
+void CWslView::Request(std::wstring const& distro, Monitor& monitor) {
+	auto& target = m_Pane.GetProcess();
+	if (m_LowerPane && target && target->Distro == distro)
+		monitor.Helper->Request(m_ShowThreads, target->Pid, m_Pane.GetWantedKinds());
+	else
+		monitor.Helper->Request(m_ShowThreads);
+}
+
 void CWslView::OnFontChanged(HFONT font) {
 	m_Tree.SetFont(font);
+	m_Pane.SetListFont(font);
 	m_Filter.SetFont(font);
 	// the bar's buttons and band (and the filter's) take the font's size
 	m_BarFont.SetUserFont(font);
@@ -230,7 +326,8 @@ LRESULT CWslView::OnRunning(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOO
 		if (m_Monitors.contains(name))
 			continue;
 		auto helper = std::make_unique<WslProcessMonitor>();
-		if (helper->Start(name))
+		// as root: the lower pane reads any process's details (the default user's helper only its own processes')
+		if (helper->Start(name, true))
 			m_Monitors[name].Helper = std::move(helper);
 	}
 	for (auto& [name, row] : m_Distros)
@@ -307,9 +404,13 @@ void CWslView::OnRefresh(bool /*active*/) {
 		if (auto frame = monitor.Helper->TakeFrame()) {
 			monitor.Last = std::move(*frame);
 			SyncProcesses(name, monitor);
+			// the selected process's details, if the frame has them
+			if (m_LowerPane)
+				if (auto& target = m_Pane.GetProcess(); target && target->Distro == name)
+					m_Pane.Update(monitor.Last, monitor.System);
 		}
 		if (monitor.Helper->GetSystem())
-			monitor.Helper->Request(m_ShowThreads);
+			Request(name, monitor);
 	}
 
 	m_Tree.BeginUpdate();
@@ -540,6 +641,11 @@ void CWslView::UpdateStatus() {
 }
 
 LRESULT CWslView::OnFind(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+	// the page's filter while the pane has the focus
+	if (m_LowerPane && m_Pane.HasFocus()) {
+		m_Pane.FocusFilter();
+		return 0;
+	}
 	m_Filter.Focus();
 	return 0;
 }
@@ -717,6 +823,9 @@ LRESULT CWslView::OnRightClick(int /*idCtrl*/, LPNMHDR hdr, BOOL& /*bHandled*/) 
 }
 
 LRESULT CWslView::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& bHandled) {
+	// a page's that it left (no row selected): not the tree's
+	if (m_LowerPane && m_Pane.HasFocus())
+		return 0;
 	// the header's
 	CPoint ptHeader(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
 	CRect rcHeader;
@@ -784,6 +893,10 @@ void CWslView::Signal(Row const& row, PCWSTR signal, PCWSTR verb) {
 }
 
 LRESULT CWslView::OnCopy(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+	if (m_LowerPane && m_Pane.HasFocus()) {
+		m_Pane.Copy();
+		return 0;
+	}
 	auto row = GetSelectedRow();
 	if (!row)
 		return 0;

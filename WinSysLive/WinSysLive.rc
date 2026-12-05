@@ -2550,7 +2550,7 @@ STRINGTABLE
 BEGIN
     ID_VIEW_SELECTCOLUMNS   "Choose the columns of the list and their order\nSelect Columns"
     ID_COLUMN_HIDE          "Hide the column that was right-clicked\nHide Column"
-    ID_VIEW_LOWERPANE       "Show or hide the handles, modules and threads of the selected process\nLower Pane (Ctrl+L)"
+    ID_VIEW_LOWERPANE       "Show or hide the selected process's details (in the WSL tab, its threads)\nLower Pane (Ctrl+L)"
     ID_PANE_THREADS         "Threads: 000,000"
     ID_PROCESS_KILLALL      "Terminate all the processes with the selected process's image name\nKill All with the Same Name"
     ID_VIEW_PROPERTIES      "Show the properties of the selected process\nProperties (Alt+Enter)"

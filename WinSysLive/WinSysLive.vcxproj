@@ -522,6 +522,8 @@
     <ClCompile Include="AutorunsView.cpp" />
     <ClCompile Include="DevicesView.cpp" />
     <ClCompile Include="WslView.cpp" />
+    <ClCompile Include="WslLowerPane.cpp" />
+    <ClCompile Include="WslThreadsPage.cpp" />
     <ClCompile Include="RegistryView.cpp" />
     <ClCompile Include="EventsView.cpp" />
     <ClCompile Include="EventDetailsDlg.cpp" />
@@ -678,6 +680,8 @@
     <ClInclude Include="AutorunsView.h" />
     <ClInclude Include="DevicesView.h" />
     <ClInclude Include="WslView.h" />
+    <ClInclude Include="WslLowerPane.h" />
+    <ClInclude Include="WslThreadsPage.h" />
     <ClInclude Include="RegistryView.h" />
     <ClInclude Include="EventsView.h" />
     <ClInclude Include="EventDetailsDlg.h" />
