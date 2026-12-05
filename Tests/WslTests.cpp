@@ -180,6 +180,241 @@ TEST(Wsl_StateNamesAndStartTime) {
 	CHECK_EQ(p.StartTime(1000.0, read, 100), read - 900LL * 10'000'000);
 }
 
+// a process's details (WslDetails), as Ubuntu 26.04's systemd and a node process printed them as root
+
+TEST(Wsl_ParseStatScheduling) {
+	// priority 20, nice 0, last on processor 30, SCHED_OTHER (exit_signal -1 before the processor)
+	auto t = WslProtocol::ParseStat("1952 (jemalloc_bg_thd) S 1865 1778 1778 34819 1778 4194368 8 3377 0 7 2 0 2 0 20 0 31 0 1592947 3043074048 42746 18446744073709551615 100290228454800 100290228837216 140723574842992 0 0 0 2147221247 4096 17474 1 0 0 -1 30 0 0 0 0 0 100290228857000", 4096);
+	CHECK(t.has_value());
+	if (t) {
+		CHECK_EQ(t->Priority, 20);
+		CHECK_EQ(t->Nice, 0);
+		CHECK_EQ(t->Processor, 30u);
+		CHECK_EQ(t->Policy, 0u);
+	}
+	// nice -20 (priority 0), and a real-time FIFO thread (priority -51, policy 1)
+	t = WslProtocol::ParseStat("50 (kworker/u) S 2 0 0 0 -1 69238880 0 0 0 0 0 0 0 0 0 -20 1 0 40 0 0 18446744073709551615 0 0 0 0 0 0 0 2147483647 0 0 0 0 17 3 0 0 0 0 0", 4096);
+	CHECK(t && t->Priority == 0 && t->Nice == -20 && t->Processor == 3 && t->Policy == 0);
+	t = WslProtocol::ParseStat("60 (irq/9-acpi) S 2 0 0 0 -1 2129984 0 0 0 0 0 0 0 0 -51 0 1 0 41 0 0 18446744073709551615 0 0 0 0 0 0 0 2147483647 0 0 0 0 17 5 50 1 0", 4096);
+	CHECK(t && t->Priority == -51 && t->Processor == 5 && t->Policy == 1);
+	CHECK_EQ(WslProtocol::PolicyName(1), std::wstring(L"FIFO"));
+	CHECK_EQ(WslProtocol::PolicyName(0), std::wstring(L"Normal"));
+	CHECK_EQ(WslProtocol::PolicyName(9), std::wstring(L"9"));
+}
+
+TEST(Wsl_ParseMapping) {
+	auto m = WslProtocol::ParseMapping("5ab5d6420000-5ab5d6430000 r-xp 00008000 08:30 302725                     /usr/lib/systemd/systemd");
+	CHECK(m.has_value());
+	if (m) {
+		CHECK_EQ(m->Start, uint64_t(0x5ab5d6420000));
+		CHECK_EQ(m->End, uint64_t(0x5ab5d6430000));
+		CHECK_EQ(m->Protection, std::wstring(L"r-xp"));
+		CHECK_EQ(m->Offset, uint64_t(0x8000));
+		CHECK_EQ(m->Device, std::wstring(L"08:30"));
+		CHECK_EQ(m->Inode, uint64_t(302725));
+		CHECK_EQ(m->Path, std::wstring(L"/usr/lib/systemd/systemd"));
+		CHECK(!m->Deleted);
+	}
+	m = WslProtocol::ParseMapping("5ab5fed93000-5ab5ff06c000 rw-p 00000000 00:00 0                          [heap]");
+	CHECK(m && m->Inode == 0 && m->Path == L"[heap]");
+	// anonymous: nothing after the inode but a space
+	m = WslProtocol::ParseMapping("73d9b5818000-73d9b581b000 rw-p 00000000 00:00 0 ");
+	CHECK(m && m->Path.empty() && m->End - m->Start == 0x3000);
+	// a path with spaces, and a deleted file
+	m = WslProtocol::ParseMapping("7f0000000000-7f0000001000 r--s 00000000 08:30 77 /home/u/my file.dat");
+	CHECK(m && m->Path == L"/home/u/my file.dat" && m->Protection == L"r--s");
+	m = WslProtocol::ParseMapping("7f0000001000-7f0000002000 r-xp 00001000 08:30 78 /tmp/old lib.so (deleted)");
+	CHECK(m && m->Path == L"/tmp/old lib.so" && m->Deleted);
+	// not mappings
+	CHECK(!WslProtocol::ParseMapping("").has_value());
+	CHECK(!WslProtocol::ParseMapping("#A").has_value());
+	CHECK(!WslProtocol::ParseMapping("==> /proc/1/maps <==").has_value());
+	CHECK(!WslProtocol::ParseMapping("7f00-7e00 r-xp 0 08:30 1 /x").has_value());
+}
+
+TEST(Wsl_ParseFileLine) {
+	// GNU's, with an ACL's '+'
+	auto d = WslProtocol::ParseFileLine("lrwx------+ 1 root root 64 Dec  5 17:17 100 -> socket:[10449]");
+	CHECK(d.has_value());
+	if (d) {
+		CHECK_EQ(d->Fd, 100u);
+		CHECK(d->Type == WslFileType::Socket);
+		CHECK_EQ(d->Inode, uint64_t(10449));
+		CHECK_EQ(d->Target, std::wstring(L"socket:[10449]"));
+	}
+	// busybox's columns
+	d = WslProtocol::ParseFileLine("lr-x------    1 root     root            64 Dec  5 17:17 4 -> pipe:[2231]");
+	CHECK(d && d->Fd == 4 && d->Type == WslFileType::Pipe && d->Inode == 2231);
+	d = WslProtocol::ParseFileLine("lrwx------  1 root root 64 Dec  5 17:17 0 -> /dev/null");
+	CHECK(d && d->Fd == 0 && d->Type == WslFileType::Device);
+	d = WslProtocol::ParseFileLine("lr-x------  1 root root 64 Dec  5 17:17 11 -> anon_inode:inotify");
+	CHECK(d && d->Type == WslFileType::AnonInode && d->Inode == 0);
+	// a path with spaces and an arrow of its own
+	d = WslProtocol::ParseFileLine("l-wx------  1 pavel pavel 64 Dec  5 15:33 10 -> /home/pavel/a -> b.log");
+	CHECK(d && d->Fd == 10 && d->Type == WslFileType::File && d->Target == L"/home/pavel/a -> b.log");
+	d = WslProtocol::ParseFileLine("lrwx------  1 root root 64 Jan  1  2025 7 -> net:[4026531840]");
+	CHECK(d && d->Type == WslFileType::Other);
+	// not descriptors
+	CHECK(!WslProtocol::ParseFileLine("total 0").has_value());
+	CHECK(!WslProtocol::ParseFileLine("").has_value());
+	CHECK(!WslProtocol::ParseFileLine("lrwxrwxrwx 1 root root 0 Dec  5 17:17 exe -> /usr/bin/x").has_value());
+}
+
+TEST(Wsl_FileFlagsAndRequestLine) {
+	CHECK_EQ(WslProtocol::FileFlagsText(0100002), std::wstring(L"Read/Write"));
+	CHECK_EQ(WslProtocol::FileFlagsText(02004002), std::wstring(L"Read/Write, Non-blocking, Close on exec"));
+	CHECK_EQ(WslProtocol::FileFlagsText(02001), std::wstring(L"Write, Append"));
+	CHECK_EQ(WslProtocol::FileFlagsText(0), std::wstring(L"Read"));
+	CHECK_EQ(WslProtocol::FileFlagsText(012000000), std::wstring(L"Path, Close on exec"));
+	CHECK_EQ(std::wstring(WslProtocol::FileTypeName(WslFileType::AnonInode)), std::wstring(L"Anonymous inode"));
+	CHECK_EQ(WslProtocol::RequestLine(false), std::string("- - 0\n"));
+	CHECK_EQ(WslProtocol::RequestLine(true), std::string("t - 0\n"));
+	CHECK_EQ(WslProtocol::RequestLine(false, 1816, WslDetailKind::Maps | WslDetailKind::Threads), std::string("- mh 1816\n"));
+	CHECK_EQ(WslProtocol::RequestLine(true, 300, WslDetailKind::Files), std::string("t f 300\n"));
+	// no process, or nothing asked: no details
+	CHECK_EQ(WslProtocol::RequestLine(false, 0, WslDetailKind::Maps), std::string("- - 0\n"));
+	CHECK_EQ(WslProtocol::RequestLine(false, 5, WslDetailKind::None), std::string("- - 0\n"));
+}
+
+namespace {
+	// the frame's end replaced by the text (its "#E" with it)
+	std::string WithFrameEnd(std::string const& tail) {
+		std::string text(Frame);
+		text.resize(text.find("#E"));
+		return text + tail;
+	}
+}
+
+TEST(Wsl_ParseFrameDetails) {
+	WslSystem system;
+	WslProtocol::ParseHeader(Header, system);
+	auto text = WithFrameEnd(
+		"#M 1816\n"
+		"5ab5d6418000-5ab5d6420000 r--p 00000000 08:30 302725                     /usr/lib/polkit-1/polkitd\n"
+		"5ab5d6420000-5ab5d6430000 r-xp 00008000 08:30 302725                     /usr/lib/polkit-1/polkitd\n"
+		"5ab5d643a000-5ab5d643b000 rw-p 00022000 08:30 302725                     /usr/lib/polkit-1/polkitd\n"
+		"5ab5fed93000-5ab5ff06c000 rw-p 00000000 00:00 0                          [heap]\n"
+		"73d9b5200000-73d9b52e4000 r--p 00000000 08:30 20079                      /usr/lib/x86_64-linux-gnu/libcrypto.so.3\n"
+		"73d9b52e4000-73d9b5679000 r-xp 000e4000 08:30 20079                      /usr/lib/x86_64-linux-gnu/libcrypto.so.3\n"
+		"73d9b5818000-73d9b581b000 rw-p 00000000 00:00 0 \n"
+		"7300000a0000-7300000b0000 r--p 00000000 08:30 555                        /usr/share/locale/C.utf8/LC_CTYPE\n"
+		"#D 1816\n"
+		"total 0\n"
+		"lrwx------  1 root root 64 Dec  5 17:17 0 -> /dev/null\n"
+		"lrwx------  1 root root 64 Dec  5 17:17 10 -> anon_inode:[eventfd]\n"
+		"lrwx------+ 1 root root 64 Dec  5 17:17 3 -> socket:[10449]\n"
+		"#I\n"
+		"==> /dev/null <==\n"
+		"\n"
+		"==> /proc/1816/fdinfo/0 <==\n"
+		"pos:\t0\n"
+		"flags:\t0100002\n"
+		"\n"
+		"==> /proc/1816/fdinfo/10 <==\n"
+		"pos:\t0\n"
+		"flags:\t02004002\n"
+		"\n"
+		"==> /proc/1816/fdinfo/3 <==\n"
+		"pos:\t12\n"
+		"flags:\t02000002\n"
+		"\n"
+		"#H 1816\n"
+		"==> /dev/null <==\n"
+		"\n"
+		"==> /proc/1816/task/1816/stat <==\n"
+		"1816 (polkitd) S 1 1816 1816 0 -1 4194560 1138 0 2 0 146 41 0 0 20 0 4 0 1412900 313802752 2041 18446744073709551615 1 1 0 0 0 0 0 4096 16387 0 0 0 17 31 0 0 0 0 0\n"
+		"\n"
+		"==> /proc/1816/task/1820/stat <==\n"
+		"1820 (gdbus) S 1 1816 1816 0 -1 4194368 1 0 0 0 12 3 0 0 20 0 4 0 1412950 313802752 2041 18446744073709551615 1 1 0 0 0 0 0 4096 16387 0 0 0 -1 7 0 0 0 0 0\n"
+		"\n"
+		"==> /proc/1816/task/1816/wchan <==\n"
+		"do_epoll_wait\n"
+		"==> /proc/1816/task/1820/wchan <==\n"
+		"0\n"
+		"#E\n");
+	auto frame = WslProtocol::ParseFrame(text, system);
+	CHECK(frame && frame->Details.has_value());
+	if (!frame || !frame->Details)
+		return;
+	// the frame itself as without details
+	CHECK_EQ(frame->Processes.size(), size_t(5));
+	auto& d = *frame->Details;
+	CHECK_EQ(d.Pid, 1816u);
+	CHECK(d.Kinds == (WslDetailKind::Maps | WslDetailKind::Files | WslDetailKind::Threads));
+	CHECK(d.MapsAccess == WslAccess::Ok && d.FilesAccess == WslAccess::Ok && d.ThreadsAccess == WslAccess::Ok);
+	CHECK_EQ(d.Mappings.size(), size_t(8));
+	// the files mapped, by base: polkitd's three mappings one module, code in it; libcrypto's two; the locale file data
+	auto modules = d.GetModules();
+	CHECK_EQ(modules.size(), size_t(3));
+	if (modules.size() == 3) {
+		CHECK_EQ(modules[0].Path, std::wstring(L"/usr/lib/polkit-1/polkitd"));
+		CHECK_EQ(modules[0].Base, uint64_t(0x5ab5d6418000));
+		CHECK_EQ(modules[0].End, uint64_t(0x5ab5d643b000));
+		CHECK_EQ(modules[0].MappedBytes, uint64_t(0x8000 + 0x10000 + 0x1000));
+		CHECK_EQ(modules[0].Mappings, 3u);
+		CHECK(modules[0].Executable);
+		CHECK_EQ(modules[1].Path, std::wstring(L"/usr/share/locale/C.utf8/LC_CTYPE"));
+		CHECK(!modules[1].Executable);
+		CHECK_EQ(modules[2].Path, std::wstring(L"/usr/lib/x86_64-linux-gnu/libcrypto.so.3"));
+		CHECK_EQ(modules[2].Mappings, 2u);
+	}
+	// the descriptors by number, with their fdinfo
+	CHECK_EQ(d.Files.size(), size_t(3));
+	if (d.Files.size() == 3) {
+		CHECK(d.Files[0].Fd == 0 && d.Files[1].Fd == 3 && d.Files[2].Fd == 10);
+		CHECK(d.Files[0].HasInfo && d.Files[0].Flags == 0100002);
+		CHECK(d.Files[1].HasInfo && d.Files[1].Position == 12 && d.Files[1].Type == WslFileType::Socket);
+		CHECK_EQ(WslProtocol::FileFlagsText(d.Files[2].Flags), std::wstring(L"Read/Write, Non-blocking, Close on exec"));
+	}
+	// the threads by TID, with their scheduling and wait channels ("0": none)
+	CHECK_EQ(d.Threads.size(), size_t(2));
+	if (d.Threads.size() == 2) {
+		CHECK(d.Threads[0].Tid == 1816 && d.Threads[0].Pid == 1816 && d.Threads[0].Name == L"polkitd");
+		CHECK_EQ(d.Threads[0].WaitChannel, std::wstring(L"do_epoll_wait"));
+		CHECK_EQ(d.Threads[0].Processor, 31u);
+		CHECK(d.Threads[1].Tid == 1820 && d.Threads[1].Pid == 1816 && d.Threads[1].Name == L"gdbus");
+		CHECK(d.Threads[1].WaitChannel.empty());
+		CHECK_EQ(d.Threads[1].Processor, 7u);
+		CHECK_EQ(d.Threads[1].UserTicks, uint64_t(12));
+	}
+	// a frame without details has none
+	CHECK(!WslProtocol::ParseFrame(Frame, system)->Details.has_value());
+}
+
+TEST(Wsl_ParseFrameDetailsAccess) {
+	WslSystem system;
+	WslProtocol::ParseHeader(Header, system);
+	// another user's process, the helper not root: maps and descriptors not allowed (fdinfo's glob then unmatched)
+	auto frame = WslProtocol::ParseFrame(WithFrameEnd(
+		"#M 1\n#A\n"
+		"#D 1\n#A\n#I\n==> /dev/null <==\n\n"
+		"#E\n"), system);
+	CHECK(frame && frame->Details);
+	if (frame && frame->Details) {
+		auto& d = *frame->Details;
+		CHECK_EQ(d.Pid, 1u);
+		CHECK(d.Kinds == (WslDetailKind::Maps | WslDetailKind::Files));
+		CHECK(d.MapsAccess == WslAccess::Denied && d.FilesAccess == WslAccess::Denied && d.ThreadsAccess == WslAccess::Ok);
+		CHECK(d.Mappings.empty() && d.Files.empty());
+	}
+	// a process that exited
+	frame = WslProtocol::ParseFrame(WithFrameEnd(
+		"#M 4242\n#G\n"
+		"#D 4242\n#G\n#I\n==> /dev/null <==\n\n"
+		"#H 4242\n#G\n"
+		"#E\n"), system);
+	CHECK(frame && frame->Details);
+	if (frame && frame->Details) {
+		auto& d = *frame->Details;
+		CHECK(d.MapsAccess == WslAccess::Gone && d.FilesAccess == WslAccess::Gone && d.ThreadsAccess == WslAccess::Gone);
+	}
+	// threads asked for, none read (it exited between the test and the reads): gone
+	frame = WslProtocol::ParseFrame(WithFrameEnd("#H 4242\n==> /dev/null <==\n\n\n#E\n"), system);
+	CHECK(frame && frame->Details && frame->Details->ThreadsAccess == WslAccess::Gone);
+	// details cut short: not a frame
+	CHECK(!WslProtocol::ParseFrame(WithFrameEnd("#M 1\n5ab5d6418000-5ab5d6420000 r--p 00000000 08:30 1 /x\n"), system).has_value());
+}
+
 TEST(Wsl_LiveHelper) {
 	auto running = WslDistros::GetRunning();
 	if (!running || running->empty()) {
@@ -233,4 +468,61 @@ TEST(Wsl_LiveHelper) {
 	}
 	monitor.Stop();
 	CHECK(!monitor.IsRunning());
+}
+
+// the details as root (every process's), and as the default user (its own only)
+TEST(Wsl_LiveDetails) {
+	auto running = WslDistros::GetRunning();
+	if (!running || running->empty()) {
+		printf("  no running distribution\n");
+		return;
+	}
+	auto& distro = running->front();
+	auto details = [](WslProcessMonitor& monitor, uint32_t pid, WslDetailKind kinds) -> std::optional<WslDetails> {
+		for (int i = 0; i < 50; i++) {
+			if (monitor.GetSystem())
+				monitor.Request(false, pid, kinds);
+			::Sleep(200);
+			if (auto frame = monitor.TakeFrame(); frame && frame->Details)
+				return frame->Details;
+		}
+		return {};
+	};
+	auto all = WslDetailKind::Maps | WslDetailKind::Files | WslDetailKind::Threads;
+	{
+		WslProcessMonitor root;
+		CHECK(root.Start(distro, true));
+		auto d = details(root, 1, all);
+		CHECK(d.has_value());
+		if (d) {
+			auto modules = d->GetModules();
+			printf("  %ls as root, PID 1: %zu mappings, %zu modules, %zu descriptors, %zu threads\n", distro.c_str(),
+				d->Mappings.size(), modules.size(), d->Files.size(), d->Threads.size());
+			CHECK(d->Pid == 1 && d->Kinds == all);
+			CHECK(d->MapsAccess == WslAccess::Ok && d->FilesAccess == WslAccess::Ok && d->ThreadsAccess == WslAccess::Ok);
+			CHECK(!d->Mappings.empty());
+			CHECK(std::ranges::any_of(modules, [](auto& m) { return m.Executable && m.Path.starts_with(L'/'); }));
+			CHECK(!d->Files.empty());
+			CHECK(std::ranges::all_of(d->Files, [](auto& f) { return f.HasInfo; }));
+			CHECK(std::ranges::any_of(d->Threads, [](auto& t) { return t.Tid == 1 && t.Pid == 1; }));
+			// root sees where init sleeps
+			CHECK(std::ranges::any_of(d->Threads, [](auto& t) { return !t.WaitChannel.empty(); }));
+		}
+		// a PID nothing has
+		d = details(root, 99999999, all);
+		CHECK(d && d->MapsAccess == WslAccess::Gone && d->FilesAccess == WslAccess::Gone && d->ThreadsAccess == WslAccess::Gone);
+	}
+	WslProcessMonitor user;
+	CHECK(user.Start(distro));
+	auto d = details(user, 1, all);
+	CHECK(d.has_value());
+	if (d) {
+		// init is root's: not allowed unless the default user is root (docker-desktop's)
+		printf("  as the default user, PID 1's maps: %s\n", d->MapsAccess == WslAccess::Ok ? "read" : d->MapsAccess == WslAccess::Denied ? "not allowed" : "gone");
+		CHECK(d->MapsAccess != WslAccess::Gone);
+		CHECK(d->FilesAccess == d->MapsAccess);
+		CHECK(d->MapsAccess != WslAccess::Denied || (d->Mappings.empty() && d->Files.empty()));
+		// the threads' stat is anyone's
+		CHECK(d->ThreadsAccess == WslAccess::Ok && !d->Threads.empty());
+	}
 }
