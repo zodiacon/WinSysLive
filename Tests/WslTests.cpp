@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "TestFramework.h"
+#include "../WinSysLive/WslDistroHistory.h"
 #include <WinSys/Wsl.h>
 #include <unordered_set>
 
@@ -1112,6 +1113,41 @@ TEST(Wsl_LivePorts) {
 	CHECK(held > 0);
 	CHECK(std::ranges::all_of(ports, [](auto& p) { return p.Socket.Kind == WslSocketKind::Tcp || p.Socket.Kind == WslSocketKind::Udp; }));
 	CHECK(!WslDistros::GetPorts(L"WinSysLive-no-such-distro", ports, error) && !error.empty());
+}
+
+TEST(Wsl_DistroHistory) {
+	WslDistroHistory history;
+	uint64_t count = 0;
+	CHECK(history.GetSince(count).empty() && count == 0);
+	auto sample = [](int i) {
+		WslDistroSample s;
+		s.Running = true;
+		s.Processes = i;
+		return s;
+	};
+	for (int i = 1; i <= 5; i++)
+		history.Push(sample(i));
+	// all at first, oldest first
+	auto got = history.GetSince(count);
+	CHECK(got.size() == 5 && got.front().Processes == 1 && got.back().Processes == 5 && count == 5);
+	// nothing new
+	CHECK(history.GetSince(count).empty() && count == 5);
+	history.Push(sample(6));
+	history.Push(sample(7));
+	got = history.GetSince(count);
+	CHECK(got.size() == 2 && got[0].Processes == 6 && got[1].Processes == 7 && count == 7);
+	// past the capacity: the newest Capacity, to a reader far behind or new
+	for (int i = 8; i <= 300; i++)
+		history.Push(sample(i));
+	got = history.GetSince(count);
+	CHECK_EQ(got.size(), WslDistroHistory::Capacity);
+	CHECK(got.back().Processes == 300 && got.front().Processes == 300 - (int)WslDistroHistory::Capacity + 1);
+	uint64_t fresh = 0;
+	got = history.GetSince(fresh);
+	CHECK(got.size() == WslDistroHistory::Capacity && fresh == 300 && history.GetCount() == 300);
+	// a count from the future (none can be): nothing, and the real count
+	uint64_t ahead = 1000;
+	CHECK(history.GetSince(ahead).empty() && ahead == 300);
 }
 
 TEST(Wsl_LiveHelper) {

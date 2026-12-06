@@ -268,6 +268,8 @@ private:
 	CFilterBox m_Filter;
 	// node-based maps: Row* (the items' data) stays valid
 	std::unordered_map<std::wstring, Row> m_Distros;
+	// each distribution's totals, a sample a frame (a gap while it's stopped), for its sheet's Performance page
+	std::unordered_map<std::wstring, std::shared_ptr<WslDistroHistory>> m_History;
 	std::wstring m_FindText;	// Find Files' last search
 	std::unordered_map<Key, Row, KeyHash> m_Processes;
 	std::unordered_map<Key, Row, KeyHash> m_Threads;	// apart: a main thread's ID and start are its process's

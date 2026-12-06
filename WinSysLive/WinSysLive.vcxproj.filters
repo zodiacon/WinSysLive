@@ -854,6 +854,9 @@
     <ClInclude Include="WslPortsDlg.h">
       <Filter>Dialogs</Filter>
     </ClInclude>
+    <ClInclude Include="WslDistroHistory.h">
+      <Filter>Helpers</Filter>
+    </ClInclude>
     <ClInclude Include="WslReniceDlg.h">
       <Filter>Dialogs</Filter>
     </ClInclude>

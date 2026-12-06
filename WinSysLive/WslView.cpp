@@ -497,6 +497,10 @@ void CWslView::OnRefresh(bool /*active*/) {
 		if (monitor.Helper->GetSystem())
 			Request(name, monitor);
 	}
+	// a stopped distribution's history goes on, with gaps
+	for (auto& [name, history] : m_History)
+		if (auto it = m_Distros.find(name); it == m_Distros.end() || !it->second.Running)
+			history->Push({});
 
 	m_Tree.BeginUpdate();
 	ArrangeTree();
@@ -564,6 +568,20 @@ void CWslView::SyncProcesses(std::wstring const& distro, Monitor& monitor) {
 		distroRow.Cpu += row.Cpu;
 		distroRow.Resident += p.ResidentBytes;
 	}
+	auto& history = m_History[distro];
+	if (!history)
+		history = std::make_shared<WslDistroHistory>();
+	WslDistroSample sample;
+	sample.Running = true;
+	sample.Cpu = distroRow.Cpu;
+	sample.Resident = distroRow.Resident;
+	sample.Processes = distroRow.Processes;
+	sample.Threads = distroRow.Threads;
+	if (frame.MemTotal) {
+		sample.VmTotal = frame.MemTotal;
+		sample.VmUsed = frame.MemTotal - (std::min)(frame.MemAvailable, frame.MemTotal);
+	}
+	history->Push(sample);
 	for (auto& [key, row] : m_Processes)
 		if (row.Distro == distro && !row.Exited && !live.contains(key)) {
 			row.Exited = true;
@@ -1132,6 +1150,9 @@ LRESULT CWslView::OnProperties(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCt
 		props.Processes = row->Processes;
 		props.Threads = row->Threads;
 		props.View = m_hWnd;
+		props.UpdateInterval = AppSettings::Get().UpdateInterval();
+		if (auto it = m_History.find(row->Distro); it != m_History.end())
+			props.History = it->second;
 		ShowWslDistroProperties(std::move(props));
 		return 0;
 	}

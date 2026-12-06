@@ -584,6 +584,7 @@
     <ClInclude Include="WslDistroSheet.h" />
     <ClInclude Include="WslFindDlg.h" />
     <ClInclude Include="WslPortsDlg.h" />
+    <ClInclude Include="WslDistroHistory.h" />
     <ClInclude Include="WslReniceDlg.h" />
     <ClInclude Include="WslEnvironmentPage.h" />
     <ClInclude Include="WslMemoryPage.h" />

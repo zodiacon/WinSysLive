@@ -170,6 +170,140 @@ LRESULT CWslDistroPage::OnCopy(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCt
 }
 
 //
+// CWslPerformancePage
+//
+
+CWslPerformancePage::CWslPerformancePage(WslDistroProperties const& props) : m_Props(props) {
+	m_psp.dwFlags |= PSP_USETITLE | PSP_USEICONID;
+	m_psp.pszTitle = L"Performance";
+	m_psp.pszIcon = MAKEINTRESOURCE(IDI_PERFORMANCE);
+}
+
+LRESULT CWslPerformancePage::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/) {
+	using namespace GraphCtrl;
+	auto style = GCS_GRID | GCS_SCROLLGRID | GCS_FILL | GCS_AXISLABELS | GCS_LEGEND | GCS_TOOLTIP;
+	m_Cpu.Create(m_hWnd, 0, 0, 0, 0, WS_CHILD | WS_VISIBLE, style);
+	m_Cpu.AddSeries(L"CPU", SeriesStyle{ PerfColors::User, PerfColors::User });
+	m_Cpu.SetTitle(L"CPU (of the VM's processors)");
+	m_Cpu.SetRange(0, 100);
+	m_Cpu.SetValueFormatter(Format::Percent);
+
+	m_Memory.Create(m_hWnd, 0, 0, 0, 0, WS_CHILD | WS_VISIBLE, style);
+	m_Memory.AddSeries(L"Resident", SeriesStyle{ PerfColors::Memory, PerfColors::Memory });
+	m_Memory.SetTitle(L"Memory (its processes' resident)");
+	m_Memory.SetRange(0, 1 << 20);
+	m_Memory.SetAutoScale(true);
+	m_Memory.SetValueFormatter(Format::Bytes);
+
+	m_Processes.Create(m_hWnd, 0, 0, 0, 0, WS_CHILD | WS_VISIBLE, style);
+	m_Processes.AddSeries(L"Processes", SeriesStyle{ PerfColors::Send, PerfColors::Send });
+	m_Processes.SetTitle(L"Processes");
+	m_Processes.SetRange(0, 10);
+	m_Processes.SetAutoScale(true);
+	m_Processes.SetValueFormatter(Format::Number);
+
+	m_Vm.Create(m_hWnd, 0, 0, 0, 0, WS_CHILD | WS_VISIBLE, style);
+	m_Vm.AddSeries(L"In use", SeriesStyle{ PerfColors::GpuShared, PerfColors::GpuShared });
+	m_Vm.SetTitle(L"WSL VM Memory (every distribution's)");
+	m_Vm.SetRange(0, 1 << 30);
+	m_Vm.SetAutoScale(true);
+	m_Vm.SetValueFormatter(Format::Bytes);
+
+	m_Text.Create(m_hWnd, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | SS_NOPREFIX | SS_ENDELLIPSIS, 0, IdText);
+	m_Text.SetFont(GetFont());
+
+	auto theme = WTLHelper::IsDarkMode() ? GraphTheme::Dark() : GraphTheme::Light();
+	auto seconds = (int)WslDistroHistory::Capacity * m_Props.UpdateInterval / 1000;
+	auto span = seconds % 60 == 0 ? std::format(L"{} minutes", seconds / 60) : std::format(L"{} seconds", seconds);
+	for (auto graph : { &m_Cpu, &m_Memory, &m_Processes, &m_Vm }) {
+		graph->SetHistoryLength(WslDistroHistory::Capacity);
+		graph->SetTheme(theme);
+		graph->SetTimeSpanText(span);
+	}
+	// the history first, then the expected interval: a burst of pushes isn't missed intervals
+	Take();
+	for (auto graph : { &m_Cpu, &m_Memory, &m_Processes, &m_Vm })
+		graph->SetExpectedInterval(m_Props.UpdateInterval);
+	if (!m_Props.History)
+		m_Text.SetWindowText(m_Props.Running ? L"Waiting for the WSL tab's next sample..." : L"Not running since the WSL tab opened.");
+	// the tab samples once a refresh; a quarter of it here is soon enough
+	SetTimer(TimerId, (std::max)(250, m_Props.UpdateInterval / 4));
+
+	CRect rc;
+	GetClientRect(&rc);
+	Layout(rc.Width(), rc.Height());
+	return TRUE;
+}
+
+LRESULT CWslPerformancePage::OnDestroy(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& bHandled) {
+	KillTimer(TimerId);
+	bHandled = FALSE;
+	return 0;
+}
+
+LRESULT CWslPerformancePage::OnTimer(UINT /*uMsg*/, WPARAM wParam, LPARAM /*lParam*/, BOOL& bHandled) {
+	if (wParam != TimerId) {
+		bHandled = FALSE;
+		return 0;
+	}
+	Take();
+	return 0;
+}
+
+void CWslPerformancePage::Take() {
+	if (!m_Props.History)
+		return;
+	auto samples = m_Props.History->GetSince(m_Count);
+	if (samples.empty())
+		return;
+	using GraphCtrl::MissingSample;
+	for (auto& s : samples) {
+		float cpu = s.Running ? s.Cpu : MissingSample;
+		float memory = s.Running ? (float)s.Resident : MissingSample;
+		float processes = s.Running ? (float)s.Processes : MissingSample;
+		float vm = s.Running && s.VmTotal ? (float)s.VmUsed : MissingSample;
+		m_Cpu.PushSamples(&cpu, 1);
+		m_Memory.PushSamples(&memory, 1);
+		m_Processes.PushSamples(&processes, 1);
+		m_Vm.PushSamples(&vm, 1);
+	}
+	auto& last = samples.back();
+	if (!last.Running)
+		m_Text.SetWindowText(L"Not running.");
+	else
+		m_Text.SetWindowText(std::format(L"CPU: {:.2f}%    Resident: {}    Processes: {}    Threads: {}    WSL VM memory: {} of {}",
+			last.Cpu, FormatHelper::FormatBytes(last.Resident), last.Processes, last.Threads,
+			FormatHelper::FormatBytes(last.VmUsed), FormatHelper::FormatBytes(last.VmTotal)).c_str());
+}
+
+LRESULT CWslPerformancePage::OnSize(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& /*bHandled*/) {
+	Layout(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+	return 0;
+}
+
+void CWslPerformancePage::Layout(int cx, int cy) {
+	if (!m_Cpu.IsWindow())
+		return;
+	CRect units(0, 0, 7, 11);
+	MapDialogRect(&units);
+	int margin = units.right, lineHeight = units.bottom, gap = units.right / 2;
+	m_Text.MoveWindow(margin, cy - margin - lineHeight, (std::max)(0, cx - 2 * margin), lineHeight);
+	CRect area(margin, margin, cx - margin, cy - margin - lineHeight - gap);
+	GraphCtrl::CGraphControl* graphs[] = { &m_Cpu, &m_Memory, &m_Processes, &m_Vm };
+	// two columns when there's room, as the process sheet's
+	int columns = area.Width() >= ::MulDiv(560, ::GetDpiForWindow(m_hWnd), 96) ? 2 : 1;
+	int rows = _countof(graphs) / columns;
+	int width = (std::max)(0, area.Width() - (columns - 1) * gap), height = (std::max)(0, area.Height() - (rows - 1) * gap);
+	for (int i = 0; i < _countof(graphs); i++) {
+		int row = i / columns, column = i % columns;
+		int x = area.left + column * (width / columns + gap), top = area.top + row * (height / rows + gap);
+		int w = column == columns - 1 ? area.right - x : width / columns;
+		int h = row == rows - 1 ? area.bottom - top : height / rows;
+		graphs[i]->MoveWindow(x, top, (std::max)(0, w), (std::max)(0, h));
+	}
+}
+
+//
 // CWslUnitsPage
 //
 
@@ -562,6 +696,8 @@ CWslDistroSheet::CWslDistroSheet(WslDistroProperties props) : m_Props(std::move(
 	::LoadIconWithScaleDown(module, MAKEINTRESOURCE(IDI_WSL), ::GetSystemMetrics(SM_CXSMICON), ::GetSystemMetrics(SM_CYSMICON), &m_SmallIcon.m_hIcon);
 	m_General = std::make_unique<CWslDistroPage>(m_Props);
 	AddPage(*m_General);
+	m_Performance = std::make_unique<CWslPerformancePage>(m_Props);
+	AddPage(*m_Performance);
 	m_Units = std::make_unique<CWslUnitsPage>(m_Props);
 	AddPage(*m_Units);
 }

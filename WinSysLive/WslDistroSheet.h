@@ -5,6 +5,8 @@
 #include <thread>
 #include <WinSys/Wsl.h>
 #include "SectionList.h"
+#include "WslDistroHistory.h"
+#include "PerfPages.h"
 #include "resource.h"
 
 //
@@ -18,6 +20,9 @@ struct WslDistroProperties {
 	uint32_t Threads{ 0 };
 	// the WSL view, which a page's Go to Process posts WM_WSL_GOTO_PROCESS to
 	HWND View{ nullptr };
+	// the WSL tab's samples of it (none if it hasn't run since the tab opened), and their interval
+	std::shared_ptr<WslDistroHistory> History;
+	int UpdateInterval{ 1000 };
 };
 
 // wParam: the PID; lParam: a new std::wstring with the distribution's name, the receiver's to delete
@@ -181,6 +186,49 @@ private:
 	CButton m_HideInactive, m_Start, m_Stop, m_Restart, m_Refresh;
 };
 
+//
+// The Performance page of a distribution's sheet: graphs of its CPU (of the WSL 2 VM's processors), its processes'
+// resident memory, its process count and the VM's memory in use (which all distributions share), from the samples the
+// WSL tab takes of it each frame (WslDistroHistory, shared with the tab and read under its lock on a timer), so they
+// start with its recent history; the latest values in a line below. A stopped distribution leaves a gap.
+//
+class CWslPerformancePage : public CPropertyPageImpl<CWslPerformancePage> {
+public:
+	enum { IDD = IDD_PROC_THREADS };
+
+	explicit CWslPerformancePage(WslDistroProperties const& props);
+
+	BEGIN_MSG_MAP(CWslPerformancePage)
+		MESSAGE_HANDLER(WM_INITDIALOG, OnInitDialog)
+		MESSAGE_HANDLER(WM_SIZE, OnSize)
+		MESSAGE_HANDLER(WM_TIMER, OnTimer)
+		MESSAGE_HANDLER(WM_DESTROY, OnDestroy)
+		CHAIN_MSG_MAP(CPropertyPageImpl<CWslPerformancePage>)
+	END_MSG_MAP()
+
+// Handler prototypes (uncomment arguments if needed):
+//	LRESULT MessageHandler(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/)
+//	LRESULT CommandHandler(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/)
+//	LRESULT NotifyHandler(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/)
+
+private:
+	enum { IdText = 100, TimerId = 1 };
+
+	LRESULT OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
+	LRESULT OnSize(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
+	LRESULT OnTimer(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
+	LRESULT OnDestroy(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& bHandled);
+
+	// the samples the tab took since the last time
+	void Take();
+	void Layout(int cx, int cy);
+
+	WslDistroProperties m_Props;
+	uint64_t m_Count{ 0 };	// the history's samples taken
+	GraphCtrl::CGraphControl m_Cpu, m_Memory, m_Processes, m_Vm;
+	CStatic m_Text;
+};
+
 class CWslDistroSheet :
 	public CIconPropertySheetImpl<CWslDistroSheet, CResizablePropertySheetImpl<CWslDistroSheet>> {
 	using BaseSheet = CIconPropertySheetImpl<CWslDistroSheet, CResizablePropertySheetImpl<CWslDistroSheet>>;
@@ -199,6 +247,7 @@ private:
 	CIcon m_Icon, m_SmallIcon;
 	std::unique_ptr<CWslDistroPage> m_General;
 	std::unique_ptr<CWslUnitsPage> m_Units;
+	std::unique_ptr<CWslPerformancePage> m_Performance;
 };
 
 // opens the sheet on a thread of its own (SheetThread, as the process sheets)
