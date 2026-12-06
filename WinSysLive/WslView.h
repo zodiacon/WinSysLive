@@ -63,6 +63,7 @@ public:
 	bool ShowLinuxProcess(std::wstring const& distro, uint32_t pid) override {
 		return SelectProcess(distro, pid);
 	}
+	bool ShowWslDistro(std::wstring const& name, std::wstring const& id) override;
 	void OnDpiChanged(UINT /*dpi*/) override {
 		m_Tree.SetImageList(Frame()->GetImageList(), LVSIL_SMALL);
 		m_Pane.ResetImageList();
@@ -120,6 +121,7 @@ private:
 	enum class Column {
 		Name, Pid, ParentPid, User, State, Cpu, CpuTime, Threads, Resident, Private, Shared, Swap, Virtual, StartTime,
 		CommandLine, Processes, Executable, WorkingDirectory, ProcessGroup, Session, Terminal, Cgroup, PidNamespace,
+		Pss, Uss, Dirty,
 		_Count
 	};
 
@@ -150,6 +152,8 @@ private:
 		uint32_t Threads{ 0 };
 		float Cpu{ 0 };
 		uint64_t Resident{ 0 };
+		uint64_t Pss{ 0 };	// its processes' proportional set sizes (those read): its share of the VM's memory
+		bool HasPss{ false };
 		// process rows
 		WinSys::WslProcess Process;
 		// thread rows (and the process's User)
@@ -211,6 +215,9 @@ private:
 	void RequestDetails();
 	// the helper's request for a refresh: the threads if shown, and the pane's details if its target is the helper's
 	void Request(std::wstring const& distro, Monitor& monitor);
+	// a column from smaps_rollup is shown (PSS, USS, Dirty): the helpers read every process's then, else not (it walks
+	// each process's page tables: 26 ms for Ubuntu's 60 processes here)
+	[[nodiscard]] bool WantsRollup() const;
 	// the splitter's position and the pane's columns
 	void SaveLayout() const;
 

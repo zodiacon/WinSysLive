@@ -344,6 +344,7 @@ private:
 	void GoToKernelModule(std::wstring const& path) override;
 	void GoToDriver(std::wstring const& path) override;
 	void GoToLinuxProcess(std::wstring const& distro, uint32_t pid) override;
+	void GoToWslDistro(std::wstring const& name, std::wstring const& id) override;
 	// the Services tab with the service selected (the command palette's search)
 	void GoToService(std::wstring const& name);
 	// the device's Resources and Drivers (the command palette's search; not the Devices tab, whose scan may not be done)

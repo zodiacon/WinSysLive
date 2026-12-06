@@ -2579,6 +2579,7 @@ BEGIN
     ID_PROCESS_RESUME       "Resume the threads of the selected process\nResume"
     ID_PROCESS_GOTOFILELOCATION 
                             "Open the folder of the selected process's executable in Explorer\nOpen File Location"
+    ID_PROCESS_GOTOWSL      "Select the WSL distribution the process is for in the WSL tab (the tab, for the WSL VM's processes)\nShow in WSL Tab"
     ID_VIEW_PROCESSTREE     "Show processes as a tree or a flat list\nProcess Tree (Ctrl+T)"
 END
 

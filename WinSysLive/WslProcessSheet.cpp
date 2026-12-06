@@ -137,6 +137,13 @@ void CWslGeneralPage::Fill() {
 		add(L"Shared memory", FormatHelper::FormatSize(p.RssShmem));
 		add(L"Swapped out", FormatHelper::FormatSize(p.Swap));
 	}
+	// smaps_rollup's, asked for while this page is shown
+	if (p.HasRollup) {
+		add(L"Proportional (PSS)", FormatHelper::FormatSize(p.Pss));
+		add(L"Unique (USS)", FormatHelper::FormatSize(p.Uss));
+		add(L"Dirty", FormatHelper::FormatSize(p.Dirty));
+		add(L"Swapped out (PSS)", FormatHelper::FormatSize(p.SwapPss));
+	}
 
 	m_List.SetRows(std::move(rows));
 }
@@ -277,7 +284,10 @@ WslDetailKind CWslProcessSheet::GetWantedKinds() const {
 void CWslProcessSheet::Request() {
 	if (m_Exited)
 		return;
-	m_Monitor.Request(false, m_Props.Process.Pid, GetWantedKinds());
+	// the processes' smaps_rollup for the General page's memory (the helper reads them all: only while it's shown)
+	auto active = GetActivePage();
+	bool general = active && active == m_General->m_hWnd;
+	m_Monitor.Request(false, m_Props.Process.Pid, GetWantedKinds(), general);
 	m_Pending = true;
 	m_LastRequest = ::GetTickCount64();
 }
@@ -299,7 +309,18 @@ void CWslProcessSheet::Apply(WslFrame const& frame) {
 	m_PrevTotalTicks = frame.CpuTotalTicks;
 	m_PrevTicks = ticks;
 	auto parent = std::ranges::find(frame.Processes, it->ParentPid, &WslProcess::Pid);
-	m_General->Update(*it, parent != frame.Processes.end() ? parent->Name : std::wstring(), cpu);
+	// a frame asked for while another page was shown has no smaps_rollup: the last values stay
+	auto process = *it;
+	if (process.HasRollup)
+		m_Rollup = process;
+	else if (m_Rollup.HasRollup) {
+		process.HasRollup = true;
+		process.Pss = m_Rollup.Pss;
+		process.Uss = m_Rollup.Uss;
+		process.Dirty = m_Rollup.Dirty;
+		process.SwapPss = m_Rollup.SwapPss;
+	}
+	m_General->Update(process, parent != frame.Processes.end() ? parent->Name : std::wstring(), cpu);
 
 	if (!frame.Details || frame.Details->Pid != target.Pid)
 		return;

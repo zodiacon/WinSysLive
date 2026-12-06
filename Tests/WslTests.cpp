@@ -277,6 +277,79 @@ TEST(Wsl_FileFlagsAndRequestLine) {
 	// no process, or nothing asked: no details
 	CHECK_EQ(WslProtocol::RequestLine(false, 0, WslDetailKind::Maps), std::string("- - 0\n"));
 	CHECK_EQ(WslProtocol::RequestLine(false, 5, WslDetailKind::None), std::string("- - 0\n"));
+	// the processes' smaps_rollup, with the threads or without
+	CHECK_EQ(WslProtocol::RequestLine(false, 0, WslDetailKind::None, true), std::string("r - 0\n"));
+	CHECK_EQ(WslProtocol::RequestLine(true, 12, WslDetailKind::Files, true), std::string("tr f 12\n"));
+}
+
+// smaps_rollup's lines as kali-linux's 6.18 kernel printed them for systemd: PSS, USS (private clean and dirty), dirty
+// (private and shared) and the swapped pages' PSS; a process without them (a kernel thread's is empty) has none
+TEST(Wsl_ParseFrameRollup) {
+	WslSystem system;
+	WslProtocol::ParseHeader(Header, system);
+	auto text = std::string(Frame);
+	text.insert(text.find("#E\n"),
+		"#Y\n"
+		"/proc/1/smaps_rollup:Pss:                7011 kB\n"
+		"/proc/1/smaps_rollup:Shared_Dirty:         12 kB\n"
+		"/proc/1/smaps_rollup:Private_Clean:       304 kB\n"
+		"/proc/1/smaps_rollup:Private_Dirty:      3944 kB\n"
+		"/proc/1/smaps_rollup:SwapPss:              20 kB\n"
+		"/proc/300/smaps_rollup:Pss:               100 kB\n");
+	auto frame = WslProtocol::ParseFrame(text, system);
+	CHECK(frame && frame->HasRollup);
+	if (!frame)
+		return;
+	auto find = [&](uint32_t pid) { return std::ranges::find(frame->Processes, pid, &WslProcess::Pid); };
+	auto init = find(1);
+	CHECK(init->HasRollup);
+	CHECK_EQ(init->Pss, 7011ull * 1024);
+	CHECK_EQ(init->Uss, (304ull + 3944) * 1024);
+	CHECK_EQ(init->Dirty, (3944ull + 12) * 1024);
+	CHECK_EQ(init->SwapPss, 20ull * 1024);
+	CHECK(find(300)->HasRollup && find(300)->Pss == 100 * 1024 && find(300)->Uss == 0);
+	CHECK(!find(1816)->HasRollup && find(1816)->Pss == 0);
+	// the command lines before them, as before
+	CHECK_EQ(find(300)->CommandLine, std::wstring(L"tmux new -s work"));
+	// a frame that didn't ask
+	auto plain = WslProtocol::ParseFrame(Frame, system);
+	CHECK(plain && !plain->HasRollup && std::ranges::none_of(plain->Processes, [](auto& p) { return p.HasRollup; }));
+}
+
+// WSL's Windows processes, with the command lines they had here (wsl.exe from Windows Terminal, VS Code and the
+// WSL tab's Open Shell; wslhost.exe; the VM's)
+TEST(Wsl_WindowsProcesses) {
+	auto p = WslWindowsProcess::Parse(L"wsl.exe", LR"("C:\WINDOWS\system32\wsl.exe" --cd "~" --distribution-id {fa9a7c96-f6e1-4423-9c3a-59f5b9fa61af})");
+	CHECK(p && p->DistroId == L"{fa9a7c96-f6e1-4423-9c3a-59f5b9fa61af}" && p->DistroName.empty() && !p->IsVm);
+	p = WslWindowsProcess::Parse(L"WSL.EXE", LR"(C:\WINDOWS\System32\wsl.exe -d Ubuntu-26.04 sh -c '"$VSCODE_WSL_EXT_LOCATION/scripts/wslServer.sh" -d other')");
+	CHECK(p && p->DistroName == L"Ubuntu-26.04" && p->DistroId.empty());
+	p = WslWindowsProcess::Parse(L"wsl.exe", LR"(C:\WINDOWS\system32\wsl.exe -u root --distribution kali-linux --cd ~)");
+	CHECK(p && p->DistroName == L"kali-linux");
+	// the command's own -d isn't wsl.exe's
+	p = WslWindowsProcess::Parse(L"wsl.exe", LR"(wsl.exe -e /bin/sh -c "x -d other")");
+	CHECK(p && p->DistroName.empty() && p->DistroId.empty());
+	p = WslWindowsProcess::Parse(L"wsl.exe", L"wsl.exe --shutdown");
+	CHECK(p && p->DistroName.empty() && p->DistroId.empty());
+	p = WslWindowsProcess::Parse(L"wslhost.exe", L" --distro-id {c2aeabee-6194-4907-82a5-555491884240} --vm-id {a36ac73e-0d0f-4660-807d-08bc5ee6e21a} --handle 868 --event 884 --parent 888");
+	CHECK(p && p->DistroId == L"{c2aeabee-6194-4907-82a5-555491884240}");
+	p = WslWindowsProcess::Parse(L"wslhost.exe", L" --vm-id {a36ac73e-0d0f-4660-807d-08bc5ee6e21a} --handle 2740");
+	CHECK(p && p->DistroId.empty() && !p->IsVm);
+	p = WslWindowsProcess::Parse(L"vmmemWSL", L"");
+	CHECK(p && p->IsVm);
+	CHECK(WslWindowsProcess::Parse(L"wslrelay.exe", L" --mode 1 --vm-id {a36ac73e-0d0f-4660-807d-08bc5ee6e21a} --handle 2648").has_value());
+	CHECK(!WslWindowsProcess::Parse(L"vmmem", L"").has_value());
+	CHECK(!WslWindowsProcess::Parse(L"notepad.exe", L"notepad.exe -d x").has_value());
+	// found by ID (case aside) or by name
+	std::vector<WslDistro> distros(2);
+	distros[0].Name = L"Ubuntu-26.04";
+	distros[0].Id = L"{FA9A7C96-F6E1-4423-9C3A-59F5B9FA61AF}";
+	distros[1].Name = L"kali-linux";
+	distros[1].Id = L"{c2aeabee-6194-4907-82a5-555491884240}";
+	WslWindowsProcess byId{ L"", L"{fa9a7c96-f6e1-4423-9c3a-59f5b9fa61af}" }, byName{ L"KALI-linux" }, none{ L"Debian" };
+	CHECK(byId.Find(distros) == &distros[0]);
+	CHECK(byName.Find(distros) == &distros[1]);
+	CHECK(none.Find(distros) == nullptr);
+	CHECK(WslWindowsProcess{}.Find(distros) == nullptr);
 }
 
 namespace {
@@ -1262,6 +1335,20 @@ TEST(Wsl_LiveDetails) {
 			auto unix = std::ranges::count_if(d->Sockets, [](auto& s) { return s.Kind == WslSocketKind::Unix; });
 			printf("  PID 1's sockets: %zu, %lld Unix\n", d->Sockets.size(), (long long)unix);
 			CHECK(unix > 0);
+		}
+		// every process's smaps_rollup: root reads init's
+		std::optional<WslFrame> rolled;
+		for (int i = 0; i < 50 && !(rolled && rolled->HasRollup); i++) {
+			root.Request(false, 0, WslDetailKind::None, true);
+			::Sleep(200);
+			rolled = root.TakeFrame();
+		}
+		CHECK(rolled && rolled->HasRollup);
+		if (rolled && rolled->HasRollup) {
+			auto init = std::ranges::find(rolled->Processes, 1u, &WslProcess::Pid);
+			CHECK(init != rolled->Processes.end() && init->HasRollup && init->Pss > 0 && init->Uss > 0 && init->Pss <= init->ResidentBytes);
+			if (init != rolled->Processes.end())
+				printf("  PID 1: PSS %llu K, USS %llu K, dirty %llu K\n", init->Pss / 1024, init->Uss / 1024, init->Dirty / 1024);
 		}
 		// a PID nothing has
 		d = details(root, 99999999, all | more | WslDetailKind::Network);

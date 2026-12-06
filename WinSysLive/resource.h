@@ -927,6 +927,7 @@
 #define ID_WSL_SHOWTHREADS              33039
 #define ID_WSL_FINDFILES                33092
 #define ID_WSL_PORTS                    33093
+#define ID_PROCESS_GOTOWSL              33094
 #define ID_MODULE_TOTALPE               33015
 #define IDD_PEFILE                      340
 #define ID_MODULE_IMAGE                 33016
@@ -1051,7 +1052,7 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        373
-#define _APS_NEXT_COMMAND_VALUE         33094
+#define _APS_NEXT_COMMAND_VALUE         33095
 #define _APS_NEXT_CONTROL_VALUE         1681
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

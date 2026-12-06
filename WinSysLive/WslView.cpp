@@ -46,6 +46,11 @@ namespace {
 		{ L"Terminal", L"Terminal", 70, LVCFMT_LEFT, false },
 		{ L"Control Group", L"Cgroup", 250, LVCFMT_LEFT, false },
 		{ L"PID Namespace", L"PidNamespace", 115, LVCFMT_RIGHT, false },
+		// from /proc/<pid>/smaps_rollup, read only while one of them is shown (WantsRollup): proportional set size,
+		// unique set size, dirty pages
+		{ L"PSS", L"Pss", 90, LVCFMT_RIGHT, false },
+		{ L"USS", L"Uss", 90, LVCFMT_RIGHT, false },
+		{ L"Dirty", L"Dirty", 90, LVCFMT_RIGHT, false },
 	};
 
 	const auto PollInterval = std::chrono::seconds(5);
@@ -242,6 +247,23 @@ bool CWslView::SelectProcess(std::wstring const& distro, uint32_t pid) {
 	return false;
 }
 
+bool CWslView::ShowWslDistro(std::wstring const& name, std::wstring const& id) {
+	WslWindowsProcess wanted{ name, id };
+	for (auto& [distro, row] : m_Distros) {
+		if (!wanted.Find({ row.Info }))
+			continue;
+		// a distribution's row is hidden only by a filter that none of its processes matches
+		if (!row.Item && !m_Filter.GetText().empty())
+			m_Filter.Clear();
+		if (!row.Item)
+			return false;
+		m_Tree.SelectItem(row.Item);
+		m_Tree.SetFocus();
+		return true;
+	}
+	return false;
+}
+
 LRESULT CWslView::OnShowThreads(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	m_ShowThreads = !m_ShowThreads;
 	m_Bar.CheckButton(ID_WSL_SHOWTHREADS, m_ShowThreads);
@@ -385,10 +407,15 @@ void CWslView::RequestDetails() {
 
 void CWslView::Request(std::wstring const& distro, Monitor& monitor) {
 	auto& target = m_Pane.GetProcess();
+	auto rollup = WantsRollup();
 	if (m_LowerPane && target && target->Distro == distro)
-		monitor.Helper->Request(m_ShowThreads, target->Pid, m_Pane.GetWantedKinds());
+		monitor.Helper->Request(m_ShowThreads, target->Pid, m_Pane.GetWantedKinds(), rollup);
 	else
-		monitor.Helper->Request(m_ShowThreads);
+		monitor.Helper->Request(m_ShowThreads, 0, WslDetailKind::None, rollup);
+}
+
+bool CWslView::WantsRollup() const {
+	return std::ranges::any_of(m_Columns, [](auto c) { return c == Column::Pss || c == Column::Uss || c == Column::Dirty; });
 }
 
 void CWslView::OnFontChanged(HFONT font) {
@@ -567,6 +594,8 @@ void CWslView::SyncProcesses(std::wstring const& distro, Monitor& monitor) {
 	distroRow.Threads = 0;
 	distroRow.Cpu = 0;
 	distroRow.Resident = 0;
+	distroRow.Pss = 0;
+	distroRow.HasPss = frame.HasRollup;
 	std::unordered_set<Key, KeyHash> live;
 	for (auto& p : frame.Processes) {
 		Key key{ distro, p.Pid, p.StartTicks };
@@ -591,6 +620,7 @@ void CWslView::SyncProcesses(std::wstring const& distro, Monitor& monitor) {
 		distroRow.Threads += p.Threads;
 		distroRow.Cpu += row.Cpu;
 		distroRow.Resident += p.ResidentBytes;
+		distroRow.Pss += p.Pss;
 	}
 	auto& history = m_History[distro];
 	if (!history)
@@ -807,6 +837,7 @@ std::wstring CWslView::GetColumnText(Row const& row, Column column) const {
 				return row.Running ? L"Running" : L"Stopped";
 			case Column::Cpu: return row.Running ? std::format(L"{:.2f}", row.Cpu) : L"";
 			case Column::Resident: return row.Running ? FormatHelper::FormatSize(row.Resident) : L"";
+			case Column::Pss: return row.Running && row.HasPss ? FormatHelper::FormatSize(row.Pss) : L"";
 			case Column::Processes: return row.Running ? std::to_wstring(row.Processes) : L"";
 			case Column::Threads: return row.Running ? std::to_wstring(row.Threads) : L"";
 			case Column::CommandLine: return row.Info.BasePath;
@@ -854,6 +885,9 @@ std::wstring CWslView::GetColumnText(Row const& row, Column column) const {
 		case Column::Terminal: return WslProtocol::TerminalName(p.Terminal);
 		case Column::Cgroup: return p.Cgroup;
 		case Column::PidNamespace: return p.PidNamespace ? std::to_wstring(p.PidNamespace) : L"";
+		case Column::Pss: return p.HasRollup ? FormatHelper::FormatSize(p.Pss) : L"";
+		case Column::Uss: return p.HasRollup ? FormatHelper::FormatSize(p.Uss) : L"";
+		case Column::Dirty: return p.HasRollup ? FormatHelper::FormatSize(p.Dirty) : L"";
 	}
 	return L"";
 }
@@ -923,6 +957,7 @@ int CWslView::CompareRows(Row& r1, Row& r2) const {
 		switch (column) {
 			case Column::Cpu: return compare(r1.Cpu, r2.Cpu);
 			case Column::Resident: return compare(r1.Resident, r2.Resident);
+			case Column::Pss: return compare(r1.Pss, r2.Pss);
 			case Column::Processes: return compare(r1.Processes, r2.Processes);
 			case Column::Threads: return compare(r1.Threads, r2.Threads);
 		}
@@ -951,6 +986,9 @@ int CWslView::CompareRows(Row& r1, Row& r2) const {
 			case Column::Private: return compare(p1.RssAnon, p2.RssAnon);
 			case Column::Shared: return compare(p1.RssFile + p1.RssShmem, p2.RssFile + p2.RssShmem);
 			case Column::Swap: return compare(p1.Swap, p2.Swap);
+			case Column::Pss: return compare(p1.Pss, p2.Pss);
+			case Column::Uss: return compare(p1.Uss, p2.Uss);
+			case Column::Dirty: return compare(p1.Dirty, p2.Dirty);
 			case Column::ProcessGroup: return compare(p1.ProcessGroup, p2.ProcessGroup);
 			case Column::Session: return compare(p1.Session, p2.Session);
 			case Column::PidNamespace: return compare(p1.PidNamespace, p2.PidNamespace);
@@ -1009,7 +1047,7 @@ LRESULT CWslView::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam,
 }
 
 void CWslView::ShowDistroMenu(Row const& row, POINT pt) {
-	enum { Properties = 1, OpenShell, Start, Terminate, SetDefault, Shutdown, Copy, Find };
+	enum { Properties = 1, OpenShell, Start, Terminate, SetDefault, Shutdown, Copy, Find, GoToVm };
 	auto& d = row.Info;
 	bool busy = m_ActionsRunning > 0;
 	CMenu menu;
@@ -1018,6 +1056,15 @@ void CWslView::ShowDistroMenu(Row const& row, POINT pt) {
 	menu.SetMenuDefaultItem(Properties);
 	menu.AppendMenu(MF_STRING, OpenShell, L"Open &Shell");
 	menu.AppendMenu(MF_STRING | (row.Running ? 0 : MF_GRAYED), Find, L"&Find Files...");
+	// the WSL 2 VM's Windows process (vmmemWSL: its memory and processors), shared by the running distributions
+	uint32_t vm = 0;
+	if (d.Version >= 2)
+		for (auto& p : Frame()->GetProcessManager().GetProcesses())
+			if (auto wsl = WslWindowsProcess::Parse(p->GetImageName(), L""); wsl && wsl->IsVm) {
+				vm = p->Id;
+				break;
+			}
+	menu.AppendMenu(MF_STRING | (vm && row.Running ? 0 : MF_GRAYED), GoToVm, L"Go to &VM Process (vmmemWSL)");
 	menu.AppendMenu(MF_SEPARATOR);
 	menu.AppendMenu(MF_STRING | (!row.Running && !busy ? 0 : MF_GRAYED), Start, L"S&tart");
 	menu.AppendMenu(MF_STRING | (row.Running && !busy ? 0 : MF_GRAYED), Terminate, L"Ter&minate...");
@@ -1065,6 +1112,9 @@ void CWslView::ShowDistroMenu(Row const& row, POINT pt) {
 		}
 		case Find:
 			FindFiles(name);
+			break;
+		case GoToVm:
+			Frame()->GoToProcess(vm);
 			break;
 	}
 }

@@ -197,6 +197,7 @@ private:
 	ULONGLONG m_LastRequest{ 0 };
 	bool m_Exited{ false };
 	std::unique_ptr<CWslGeneralPage> m_General;
+	WinSys::WslProcess m_Rollup;	// the last frame's with smaps_rollup (HasRollup), for the frames without
 	std::unique_ptr<CWslSheetListPage<CWslEnvironmentPage>> m_Environment;
 	std::unique_ptr<CWslSheetListPage<CWslMemoryPage>> m_Memory;
 	std::unique_ptr<CWslSheetListPage<CWslThreadsPage>> m_Threads;

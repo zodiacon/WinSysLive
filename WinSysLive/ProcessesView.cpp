@@ -25,6 +25,7 @@
 #include "SearchOnline.h"
 #include "Highlight.h"
 #include <WinSys/DotNet.h>
+#include <WinSys/Wsl.h>
 #include <ranges>
 
 using namespace WinSys;
@@ -1850,6 +1851,9 @@ void CProcessesView::ShowRowMenu(CPoint pt) {
 	popup.EnableMenuItem(ID_PROCESS_CRITICAL, MF_BYCOMMAND | (CanSetCritical(item) ? MF_ENABLED : MF_GRAYED));
 	popup.CheckMenuItem(ID_PROCESS_CRITICAL, MF_BYCOMMAND | (live && item->Process->IsCritical().value_or(false) ? MF_CHECKED : MF_UNCHECKED));
 	popup.EnableMenuItem(ID_PROCESS_GOTOFILELOCATION, MF_BYCOMMAND | (item->Process->GetImagePath().empty() ? MF_GRAYED : MF_ENABLED));
+	// WSL's processes (wsl.exe, wslhost.exe, the VM's...): their distribution in the WSL tab
+	if (!item->Terminated && WslWindowsProcess::Parse(item->Process->GetImageName(), item->Process->GetCommandLine()))
+		popup.InsertMenu(ID_PROCESS_GOTOFILELOCATION, MF_BYCOMMAND | MF_STRING, ID_PROCESS_GOTOWSL, L"Show in &WSL Tab");
 	popup.EnableMenuItem(ID_PROCESS_PIN, MF_BYCOMMAND | (item->Process->GetImageName().empty() ? MF_GRAYED : MF_ENABLED));
 	popup.CheckMenuItem(ID_PROCESS_PIN, MF_BYCOMMAND | (IsPinned(*item) ? MF_CHECKED : MF_UNCHECKED));
 	popup.EnableMenuItem(ID_VIEW_PROPERTIES, MF_BYCOMMAND | (item->Terminated ? MF_GRAYED : MF_ENABLED));
@@ -2417,6 +2421,15 @@ LRESULT CProcessesView::OnVirusTotal(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*
 		;
 	if (std::ranges::contains(m_Columns, Column::VirusTotal))
 		m_Tree.GetListCtrl().Invalidate();
+	return 0;
+}
+
+LRESULT CProcessesView::OnGoToWsl(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+	auto item = GetSelectedProcess();
+	if (!item)
+		return 0;
+	if (auto wsl = WslWindowsProcess::Parse(item->Process->GetImageName(), item->Process->GetCommandLine()))
+		Frame()->GoToWslDistro(wsl->DistroName, wsl->DistroId);
 	return 0;
 }
 

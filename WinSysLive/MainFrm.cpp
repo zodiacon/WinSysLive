@@ -2524,6 +2524,13 @@ void CMainFrame::GoToLinuxProcess(std::wstring const& distro, uint32_t pid) {
 		});
 }
 
+void CMainFrame::GoToWslDistro(std::wstring const& name, std::wstring const& id) {
+	Jump([&] {
+		if (auto view = ActivateTab(TabType::Wsl); view && (!name.empty() || !id.empty()) && !view->ShowWslDistro(name, id))
+			AtlMessageBox(m_hWnd, std::format(L"No WSL distribution {} is installed.", name.empty() ? id : name).c_str(), IDR_MAINFRAME, MB_ICONINFORMATION);
+		});
+}
+
 void CMainFrame::OnFinderHover(HWND hWnd) {
 	if (!hWnd) {
 		if (m_FinderSavedStatus)

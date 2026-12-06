@@ -106,6 +106,7 @@ public:
 		COMMAND_ID_HANDLER(ID_PROCESS_ADDRULE, OnAddRule)
 		COMMAND_ID_HANDLER(ID_PROCESS_PIN, OnPin)
 		COMMAND_ID_HANDLER(ID_PROCESS_GOTOFILELOCATION, OnGoToFileLocation)
+		COMMAND_ID_HANDLER(ID_PROCESS_GOTOWSL, OnGoToWsl)
 		COMMAND_ID_HANDLER(ID_VT_REPORT, OnVirusTotalCommand)
 		COMMAND_ID_HANDLER(ID_VT_CHECK, OnVirusTotalCommand)
 		COMMAND_ID_HANDLER(ID_VT_SUBMIT, OnVirusTotalCommand)
@@ -208,6 +209,8 @@ private:
 	// Process > Pin to Top: the selected process's image name pinned or unpinned
 	LRESULT OnPin(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnGoToFileLocation(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
+	// a WSL process's (WinSys WslWindowsProcess) distribution in the WSL tab; the context menu has it for those only
+	LRESULT OnGoToWsl(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnVirusTotalCommand(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnCreateDump(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnWaitChain(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
