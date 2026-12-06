@@ -57,6 +57,9 @@
     <ClCompile Include="ComTests.cpp">
       <Filter>Tests</Filter>
     </ClCompile>
+    <ClCompile Include="EtwTests.cpp">
+      <Filter>Tests</Filter>
+    </ClCompile>
     <ClCompile Include="RegistryIoTests.cpp">
       <Filter>Tests</Filter>
     </ClCompile>

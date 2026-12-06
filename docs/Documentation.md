@@ -500,7 +500,7 @@ Details...** show an executable image's contents. A combo box chooses the view:
 | Page Files... | The page files in use, commit charge, the page file configuration and the swap file |
 | Network Shares... | The local shares with their settings and share permissions |
 | Network Information... | Listening ports with their processes, the DNS cache (with Flush DNS Cache), neighbors (ARP) and routes |
-| ETW Sessions... | The running event tracing sessions and each one's providers; the filter finds who traces a provider. Stop Session, and Stop Orphaned for sessions left by a WinSysLive that's gone |
+| ETW Sessions... | The running event tracing sessions and each one's providers; the filter finds who traces a provider. Providers lists every provider, registered or known, with the processes that registered it and the sessions that enable it (Enabled Only for those some session enables). Stop Session, and Stop Orphaned for sessions left by a WinSysLive that's gone |
 | Window Stations and Desktops... | Sessions, window stations and desktops, and a desktop's top-level windows; Show, Hide, Minimize, Maximize, Restore, Bring to Front, Close..., and Child Windows and Properties (the window's tree of child windows with their styles) |
 | Power Requests... | What keeps the display or the system awake (power requests by process, service or driver, with their reasons), the wake timers and the system timer resolution (elevated), as `powercfg /requests` |
 | Pipes and Mailslots... | Every named pipe and mailslot |

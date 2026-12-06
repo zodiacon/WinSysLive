@@ -953,6 +953,9 @@
 #define IDC_DN_STATUS                   1400
 #define IDC_ET_STOP                     1401
 #define IDC_ET_STOPORPHANED             1402
+#define IDC_ET_BYSESSION                1681
+#define IDC_ET_BYPROVIDER               1682
+#define IDC_ET_ENABLEDONLY              1683
 #define IDD_ALERTS                      332
 #define IDD_ALERT_RULE                  333
 #define IDC_AL_RULES                    1403
@@ -1053,7 +1056,7 @@
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        373
 #define _APS_NEXT_COMMAND_VALUE         33095
-#define _APS_NEXT_CONTROL_VALUE         1681
+#define _APS_NEXT_CONTROL_VALUE         1684
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

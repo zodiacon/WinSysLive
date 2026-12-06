@@ -84,6 +84,7 @@
     <ClCompile Include="ProcessHistoryTests.cpp" />
     <ClCompile Include="WslTests.cpp" />
     <ClCompile Include="ComTests.cpp" />
+    <ClCompile Include="EtwTests.cpp" />
     <ClCompile Include="RegistryIoTests.cpp" />
     <ClCompile Include="WinSysTests.cpp" />
     <ClCompile Include="FindTests.cpp" />
