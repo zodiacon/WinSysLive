@@ -10,6 +10,9 @@
 #include "WslEnvironmentPage.h"
 #include "WslMemoryPage.h"
 #include "WslNetworkPage.h"
+#include "WslLimitsPage.h"
+#include "WslStatusPage.h"
+#include "WslProcessPerformancePage.h"
 #include "SectionList.h"
 #include "resource.h"
 
@@ -24,7 +27,7 @@ struct WslProcessProperties {
 	int64_t StartTime{ 0 };		// FILETIME
 	uint32_t ClockTicks{ 100 };	// the distribution's ticks a second
 	// settings, which belong to the UI thread
-	std::wstring FileColumns, ModuleColumns, ThreadColumns, EnvironmentColumns, MemoryColumns, NetworkColumns;
+	std::wstring FileColumns, ModuleColumns, ThreadColumns, EnvironmentColumns, MemoryColumns, NetworkColumns, LimitsColumns;
 	int UpdateInterval{ 1000 };
 };
 
@@ -192,11 +195,14 @@ private:
 	std::wstring m_Title;
 	CIcon m_Icon, m_SmallIcon;
 	WinSys::WslProcessMonitor m_Monitor;
-	uint64_t m_PrevTotalTicks{ 0 }, m_PrevTicks{ 0 };
+	uint64_t m_PrevTotalTicks{ 0 }, m_PrevTicks{ 0 }, m_PrevSystemTicks{ 0 };
 	bool m_Pending{ false };	// a frame was asked for and hasn't come
 	ULONGLONG m_LastRequest{ 0 };
 	bool m_Exited{ false };
 	std::unique_ptr<CWslGeneralPage> m_General;
+	std::unique_ptr<CWslProcessPerformancePage> m_Performance;
+	std::unique_ptr<CWslStatusPage> m_Status;
+	std::unique_ptr<CWslSheetListPage<CWslLimitsPage>> m_Limits;
 	WinSys::WslProcess m_Rollup;	// the last frame's with smaps_rollup (HasRollup), for the frames without
 	std::unique_ptr<CWslSheetListPage<CWslEnvironmentPage>> m_Environment;
 	std::unique_ptr<CWslSheetListPage<CWslMemoryPage>> m_Memory;

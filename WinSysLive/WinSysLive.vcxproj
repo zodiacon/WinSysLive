@@ -413,6 +413,10 @@
     <ClCompile Include="WslPortsDlg.cpp" />
     <ClCompile Include="WslReniceDlg.cpp" />
     <ClCompile Include="WslEnvironmentPage.cpp" />
+    <ClCompile Include="WslLimitsPage.cpp" />
+    <ClCompile Include="WslStatusPage.cpp" />
+    <ClCompile Include="WslStatusRows.cpp" />
+    <ClCompile Include="WslProcessPerformancePage.cpp" />
     <ClCompile Include="WslMemoryPage.cpp" />
     <ClCompile Include="WslNetworkPage.cpp" />
     <ClCompile Include="NetworkTracking.cpp" />
@@ -587,6 +591,9 @@
     <ClInclude Include="WslDistroHistory.h" />
     <ClInclude Include="WslReniceDlg.h" />
     <ClInclude Include="WslEnvironmentPage.h" />
+    <ClInclude Include="WslLimitsPage.h" />
+    <ClInclude Include="WslStatusPage.h" />
+    <ClInclude Include="WslProcessPerformancePage.h" />
     <ClInclude Include="WslMemoryPage.h" />
     <ClInclude Include="WslNetworkPage.h" />
     <ClInclude Include="NetworkTracking.h" />

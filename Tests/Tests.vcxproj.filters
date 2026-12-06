@@ -171,6 +171,9 @@
     <ClCompile Include="..\WinSysLive\ProcessHistory.cpp">
       <Filter>App Sources</Filter>
     </ClCompile>
+    <ClCompile Include="..\WinSysLive\WslStatusRows.cpp">
+      <Filter>App Sources</Filter>
+    </ClCompile>
     <ClCompile Include="..\WinSysLive\ExplorerMenu.cpp">
       <Filter>App Sources</Filter>
     </ClCompile>

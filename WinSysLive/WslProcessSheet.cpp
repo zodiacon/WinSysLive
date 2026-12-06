@@ -190,6 +190,12 @@ CWslProcessSheet::CWslProcessSheet(WslProcessProperties props) : m_Props(std::mo
 	// the pages' order is the tabs', the Windows sheet's
 	m_General = std::make_unique<CWslGeneralPage>(m_Props);
 	AddPage(*m_General);
+	m_Performance = std::make_unique<CWslProcessPerformancePage>(m_Props.UpdateInterval);
+	AddPage(*m_Performance);
+	m_Status = std::make_unique<CWslStatusPage>();
+	AddPage(*m_Status);
+	m_Limits = std::make_unique<CWslSheetListPage<CWslLimitsPage>>(L"Limits", IDI_JOB, m_Props.LimitsColumns, activated);
+	AddPage(*m_Limits);
 	m_Environment = std::make_unique<CWslSheetListPage<CWslEnvironmentPage>>(L"Environment", IDI_ENVIRONMENT, m_Props.EnvironmentColumns, activated);
 	AddPage(*m_Environment);
 	m_Memory = std::make_unique<CWslSheetListPage<CWslMemoryPage>>(L"Memory", IDI_MEMORY, m_Props.MemoryColumns, activated);
@@ -278,6 +284,8 @@ WslDetailKind CWslProcessSheet::GetWantedKinds() const {
 		kinds |= WslDetailKind::Memory;
 	else if (m_Network->m_hWnd && active == m_Network->m_hWnd)
 		kinds |= WslDetailKind::Network;
+	else if ((m_Status->m_hWnd && active == m_Status->m_hWnd) || (m_Limits->m_hWnd && active == m_Limits->m_hWnd))
+		kinds |= WslDetailKind::Status;
 	return kinds;
 }
 
@@ -303,11 +311,18 @@ void CWslProcessSheet::Apply(WslFrame const& frame) {
 	m_Props.ClockTicks = clock;
 	// its share of all of the VM's processors since the previous frame, as the tree's
 	auto ticks = it->UserTicks + it->SystemTicks;
-	float cpu = -1;
-	if (m_PrevTotalTicks && frame.CpuTotalTicks > m_PrevTotalTicks)
-		cpu = 100.0f * float(ticks >= m_PrevTicks ? ticks - m_PrevTicks : 0) / float(frame.CpuTotalTicks - m_PrevTotalTicks);
+	float cpu = -1, kernel = -1;
+	if (m_PrevTotalTicks && frame.CpuTotalTicks > m_PrevTotalTicks) {
+		auto total = float(frame.CpuTotalTicks - m_PrevTotalTicks);
+		cpu = 100.0f * float(ticks >= m_PrevTicks ? ticks - m_PrevTicks : 0) / total;
+		kernel = 100.0f * float(it->SystemTicks >= m_PrevSystemTicks ? it->SystemTicks - m_PrevSystemTicks : 0) / total;
+	}
 	m_PrevTotalTicks = frame.CpuTotalTicks;
 	m_PrevTicks = ticks;
+	m_PrevSystemTicks = it->SystemTicks;
+	// a sample a frame from the second (the first has no CPU yet)
+	if (cpu >= 0)
+		m_Performance->Push({ cpu, kernel, it->ResidentBytes, it->RssAnon, it->VirtualBytes, it->Threads });
 	auto parent = std::ranges::find(frame.Processes, it->ParentPid, &WslProcess::Pid);
 	// a frame asked for while another page was shown has no smaps_rollup: the last values stay
 	auto process = *it;
@@ -334,7 +349,8 @@ void CWslProcessSheet::Apply(WslFrame const& frame) {
 		|| (has(WslDetailKind::Maps) && details.MapsAccess == WslAccess::Gone)
 		|| (has(WslDetailKind::Environment) && details.EnvironmentAccess == WslAccess::Gone)
 		|| (has(WslDetailKind::Memory) && details.MemoryAccess == WslAccess::Gone)
-		|| (has(WslDetailKind::Network) && details.NetworkAccess == WslAccess::Gone)) {
+		|| (has(WslDetailKind::Network) && details.NetworkAccess == WslAccess::Gone)
+		|| (has(WslDetailKind::Status) && details.StatusAccess == WslAccess::Gone)) {
 		SetExited();
 		return;
 	}
@@ -356,6 +372,13 @@ void CWslProcessSheet::Apply(WslFrame const& frame) {
 	if (has(WslDetailKind::Network))
 		if (auto page = m_Network->GetPage())
 			page->Update(details);
+	if (has(WslDetailKind::Status)) {
+		// a copy: GetSystem's is by value
+		auto system = m_Monitor.GetSystem();
+		m_Status->Update(details, system ? &system->Users : nullptr);
+		if (auto page = m_Limits->GetPage())
+			page->Update(details);
+	}
 }
 
 void CWslProcessSheet::SetExited() {
@@ -365,6 +388,9 @@ void CWslProcessSheet::SetExited() {
 	KillTimer(PollTimerId);
 	m_Monitor.Stop();
 	m_General->SetExited();
+	m_Performance->SetExited();
+	m_Status->SetExited();
+	m_Limits->SetExited();
 	m_Environment->SetExited();
 	m_Memory->SetExited();
 	m_Threads->SetExited();

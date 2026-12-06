@@ -68,6 +68,7 @@ struct AppSettings : Settings {
 		SETTING_STRING(WslEnvironmentColumns, L"");	// a Linux process's property sheet's Environment page
 		SETTING_STRING(WslMemoryColumns, L"");	// its Memory page
 		SETTING_STRING(WslNetworkColumns, L"");	// its Network page
+		SETTING_STRING(WslLimitsColumns, L"");	// its Limits page
 		SETTING_STRING(RegistryColumns, L"");	// the Registry tab
 		SETTING_STRING(EventColumns, L"");	// the Events tab
 		SETTING(EventsWarnings, 1, SettingType::Bool);
@@ -174,6 +175,7 @@ struct AppSettings : Settings {
 	DEF_SETTING_STRING(WslEnvironmentColumns)
 	DEF_SETTING_STRING(WslMemoryColumns)
 	DEF_SETTING_STRING(WslNetworkColumns)
+	DEF_SETTING_STRING(WslLimitsColumns)
 	DEF_SETTING_STRING(RegistryColumns)
 	DEF_SETTING_STRING(EventColumns)
 	DEF_SETTING(EventsWarnings, int)

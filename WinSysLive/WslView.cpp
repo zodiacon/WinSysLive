@@ -1264,6 +1264,7 @@ LRESULT CWslView::OnProperties(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCt
 	props.EnvironmentColumns = settings.WslEnvironmentColumns();
 	props.MemoryColumns = settings.WslMemoryColumns();
 	props.NetworkColumns = settings.WslNetworkColumns();
+	props.LimitsColumns = settings.WslLimitsColumns();
 	props.UpdateInterval = settings.UpdateInterval();
 	ShowWslProcessProperties(std::move(props));
 	return 0;

@@ -126,6 +126,7 @@
     <ClCompile Include="..\WinSysLive\VersionInfo.cpp" />
     <ClCompile Include="..\WinSysLive\ComServerLookup.cpp" />
     <ClCompile Include="..\WinSysLive\ProcessHistory.cpp" />
+    <ClCompile Include="..\WinSysLive\WslStatusRows.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />

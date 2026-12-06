@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "TestFramework.h"
 #include "../WinSysLive/WslDistroHistory.h"
+#include "../WinSysLive/WslStatusPage.h"
 #include <WinSys/Wsl.h>
 #include <unordered_set>
 
@@ -579,6 +580,113 @@ TEST(Wsl_ParseFrameEnvironmentAndMemory) {
 	CHECK(frame && frame->Details && frame->Details->Environment.empty() && frame->Details->Regions.empty());
 	frame = WslProtocol::ParseFrame(WithFrameEnd("#V 4242\n#G\n#Q 4242\n#G\n#E\n"), system);
 	CHECK(frame && frame->Details && frame->Details->EnvironmentAccess == WslAccess::Gone && frame->Details->MemoryAccess == WslAccess::Gone);
+}
+
+TEST(Wsl_ParseFrameStatusAndLimits) {
+	WslSystem system;
+	WslProtocol::ParseHeader(Header, system);
+	// as Ubuntu's systemd (PID 1) had them, cut short
+	auto frame = WslProtocol::ParseFrame(WithFrameEnd(
+		"#J 1\n"
+		"=Name:\tsystemd\n"
+		"=Umask:\t0000\n"
+		"=State:\tS (sleeping)\n"
+		"=Uid:\t0\t0\t0\t0\n"
+		"=Groups:\t\n"
+		"=SigBlk:\t7fefc1fe28014a03\n"
+		"=CapEff:\t000001ffffffffff\n"
+		"=NoNewPrivs:\t0\n"
+		"=Seccomp:\t0\n"
+		"=Cpus_allowed_list:\t0-15\n"
+		"=voluntary_ctxt_switches:\t1946\n"
+		"~Limit                     Soft Limit           Hard Limit           Units     \n"
+		"~Max cpu time              unlimited            unlimited            seconds   \n"
+		"~Max open files            1024                 524288               files     \n"
+		"~Max nice priority         0                    0                    \n"
+		"~Max realtime timeout      unlimited            unlimited            us        \n"
+		"#E\n"), system);
+	CHECK(frame && frame->Details);
+	if (!frame || !frame->Details)
+		return;
+	auto& d = *frame->Details;
+	CHECK_EQ(d.Pid, 1u);
+	CHECK(d.Kinds == WslDetailKind::Status && d.StatusAccess == WslAccess::Ok);
+	CHECK_EQ(d.Status.size(), size_t(11));
+	CHECK_EQ(d.GetStatus(L"Name"), std::wstring(L"systemd"));
+	CHECK_EQ(d.GetStatus(L"State"), std::wstring(L"S (sleeping)"));
+	// the tabs between values kept, the leading one gone; an empty value
+	CHECK_EQ(d.GetStatus(L"Uid"), std::wstring(L"0\t0\t0\t0"));
+	CHECK_EQ(d.GetStatus(L"Groups"), std::wstring());
+	CHECK_EQ(d.GetStatus(L"Missing"), std::wstring());
+	CHECK_EQ(d.Limits.size(), size_t(4));
+	if (d.Limits.size() == 4) {
+		CHECK_EQ(d.Limits[0].Name, std::wstring(L"Max cpu time"));
+		CHECK_EQ(d.Limits[0].Soft, std::wstring(L"unlimited"));
+		CHECK_EQ(d.Limits[0].Units, std::wstring(L"seconds"));
+		CHECK_EQ(d.Limits[1].Soft, std::wstring(L"1024"));
+		CHECK_EQ(d.Limits[1].Hard, std::wstring(L"524288"));
+		CHECK_EQ(d.Limits[1].Units, std::wstring(L"files"));
+		// no units
+		CHECK_EQ(d.Limits[2].Hard, std::wstring(L"0"));
+		CHECK_EQ(d.Limits[2].Units, std::wstring());
+		CHECK_EQ(d.Limits[3].Units, std::wstring(L"us"));
+	}
+	// the masks: all 41 capabilities, and the blocked signals
+	auto caps = WslProtocol::ParseMask(d.GetStatus(L"CapEff"));
+	CHECK(caps && *caps == 0x1ffffffffffull);
+	auto names = WslProtocol::CapabilityNames(caps.value_or(0));
+	CHECK_EQ(names.size(), size_t(41));
+	if (names.size() == 41) {
+		CHECK_EQ(names[0], std::wstring(L"CAP_CHOWN"));
+		CHECK_EQ(names[21], std::wstring(L"CAP_SYS_ADMIN"));
+		CHECK_EQ(names[40], std::wstring(L"CAP_CHECKPOINT_RESTORE"));
+	}
+	names = WslProtocol::CapabilityNames(1ull << 45 | 1ull << 12);
+	CHECK(names == std::vector<std::wstring>({ L"CAP_NET_ADMIN", L"CAP_45" }));
+	// SIGHUP (1), SIGINT (2), SIGCHLD (17), SIGRTMIN (34), SIGRTMIN+2 (36); 32 is glibc's own
+	names = WslProtocol::SignalNames(1ull << 0 | 1ull << 1 | 1ull << 16 | 1ull << 31 | 1ull << 33 | 1ull << 35);
+	CHECK(names == std::vector<std::wstring>({ L"HUP", L"INT", L"CHLD", L"SIG32", L"RTMIN+0", L"RTMIN+2" }));
+	CHECK(!WslProtocol::ParseMask(L"").has_value() && !WslProtocol::ParseMask(L"12g").has_value());
+	CHECK(!WslProtocol::ParseMask(L"00000000000000000").has_value());
+	// a line before the header, or shorter than its first column, is no limit
+	CHECK(!WslProtocol::ParseLimitLine("Max cpu time  unlimited", "").has_value());
+	CHECK(!WslProtocol::ParseLimitLine("Max", "Limit                     Soft Limit           Hard Limit           Units").has_value());
+	CHECK_EQ(WslProtocol::RequestLine(false, 7, WslDetailKind::Status | WslDetailKind::Threads), std::string("- hu 7\n"));
+	// gone
+	frame = WslProtocol::ParseFrame(WithFrameEnd("#J 4242\n#G\n#E\n"), system);
+	CHECK(frame && frame->Details && frame->Details->StatusAccess == WslAccess::Gone && frame->Details->Status.empty());
+}
+
+TEST(Wsl_StatusRows) {
+	WslDetails d;
+	d.Status = { { L"Name", L"sshd" }, { L"Uid", L"0\t1000\t0\t1000" }, { L"Gid", L"0\t0\t0\t0" }, { L"Groups", L"" },
+		{ L"CapEff", L"0000000000000000" }, { L"CapPrm", L"000001ffffffffff" }, { L"CapBnd", L"0000000000003000" },
+		{ L"Seccomp", L"2" }, { L"SigQ", L"1/63304" }, { L"SigIgn", L"0000000000001000" },
+		{ L"SigBlk", L"000000de00000001" } };
+	std::unordered_map<uint32_t, std::wstring> users{ { 0, L"root" }, { 1000, L"pavel" } };
+	auto rows = CWslStatusPage::MakeRows(d, &users);
+	auto value = [&](PCWSTR name) {
+		auto it = std::ranges::find_if(rows, [&](auto& r) { return !r.Header && r.Name == name; });
+		return it == rows.end() ? std::wstring(L"(none)") : it->Value;
+	};
+	// the IDs that differ each named; all four the same once
+	CHECK_EQ(value(L"User"), std::wstring(L"real: root (0), effective: pavel (1000), saved: root (0), file system: pavel (1000)"));
+	CHECK_EQ(value(L"Group"), std::wstring(L"0"));
+	CHECK_EQ(value(L"Supplementary groups"), std::wstring(L"None"));
+	CHECK_EQ(value(L"Effective"), std::wstring(L"None"));
+	CHECK_EQ(value(L"Permitted"), std::wstring(L"All (41)"));
+	CHECK_EQ(value(L"Bounding"), std::wstring(L"2: CAP_NET_ADMIN, CAP_NET_RAW"));
+	CHECK_EQ(value(L"Seccomp"), std::wstring(L"Filter"));
+	CHECK_EQ(value(L"Queued"), std::wstring(L"1 of 63304"));
+	CHECK_EQ(value(L"Ignored"), std::wstring(L"PIPE"));
+	// real-time signals in a row as a range, two as they are
+	CHECK_EQ(value(L"Blocked"), std::wstring(L"HUP, RTMIN+0 to RTMIN+3, RTMIN+5, RTMIN+6"));
+	// fields the kernel didn't give have no row
+	CHECK_EQ(value(L"Ambient"), std::wstring(L"(none)"));
+	// then every field, the tabs as spaces
+	auto all = std::ranges::find_if(rows, [](auto& r) { return r.Header && r.Name == L"All Fields"; });
+	CHECK(all != rows.end() && rows.end() - all == 12);
+	CHECK_EQ(value(L"Uid"), std::wstring(L"0 1000 0 1000"));
 }
 
 TEST(Wsl_TerminalAndLinks) {
@@ -1328,6 +1436,17 @@ TEST(Wsl_LiveDetails) {
 			CHECK(!d->Regions.empty() && rss > 0);
 			CHECK(std::ranges::all_of(d->Environment, [](auto& v) { return !v.first.empty(); }));
 		}
+		// its status and limits: anyone's
+		d = details(root, 1, WslDetailKind::Status);
+		CHECK(d && d->Kinds == WslDetailKind::Status && d->StatusAccess == WslAccess::Ok);
+		if (d) {
+			auto caps = WslProtocol::ParseMask(d->GetStatus(L"CapEff"));
+			printf("  PID 1's status: %zu fields, %zu limits, %zu effective capabilities\n", d->Status.size(), d->Limits.size(),
+				WslProtocol::CapabilityNames(caps.value_or(0)).size());
+			CHECK(!d->GetStatus(L"Name").empty() && d->GetStatus(L"Pid") == L"1" && caps && *caps != 0);
+			CHECK(d->Limits.size() >= 16);
+			CHECK(std::ranges::any_of(d->Limits, [](auto& l) { return l.Name == L"Max open files" && l.Units == L"files" && !l.Hard.empty(); }));
+		}
 		// its sockets: systemd has Unix ones at least
 		d = details(root, 1, WslDetailKind::Network);
 		CHECK(d && d->NetworkAccess == WslAccess::Ok);
@@ -1351,7 +1470,8 @@ TEST(Wsl_LiveDetails) {
 				printf("  PID 1: PSS %llu K, USS %llu K, dirty %llu K\n", init->Pss / 1024, init->Uss / 1024, init->Dirty / 1024);
 		}
 		// a PID nothing has
-		d = details(root, 99999999, all | more | WslDetailKind::Network);
+		d = details(root, 99999999, all | more | WslDetailKind::Network | WslDetailKind::Status);
+		CHECK(d && d->StatusAccess == WslAccess::Gone);
 		CHECK(d && d->MapsAccess == WslAccess::Gone && d->FilesAccess == WslAccess::Gone && d->ThreadsAccess == WslAccess::Gone);
 		CHECK(d && d->EnvironmentAccess == WslAccess::Gone && d->MemoryAccess == WslAccess::Gone && d->NetworkAccess == WslAccess::Gone);
 	}

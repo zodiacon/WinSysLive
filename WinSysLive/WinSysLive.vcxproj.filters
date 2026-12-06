@@ -171,6 +171,18 @@
     <ClCompile Include="WslEnvironmentPage.cpp">
       <Filter>Pages</Filter>
     </ClCompile>
+    <ClCompile Include="WslLimitsPage.cpp">
+      <Filter>Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="WslStatusPage.cpp">
+      <Filter>Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="WslStatusRows.cpp">
+      <Filter>Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="WslProcessPerformancePage.cpp">
+      <Filter>Pages</Filter>
+    </ClCompile>
     <ClCompile Include="WslMemoryPage.cpp">
       <Filter>Pages</Filter>
     </ClCompile>
@@ -666,6 +678,15 @@
       <Filter>Pages</Filter>
     </ClInclude>
     <ClInclude Include="WslEnvironmentPage.h">
+      <Filter>Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="WslLimitsPage.h">
+      <Filter>Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="WslStatusPage.h">
+      <Filter>Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="WslProcessPerformancePage.h">
       <Filter>Pages</Filter>
     </ClInclude>
     <ClInclude Include="WslMemoryPage.h">
