@@ -59,6 +59,7 @@ struct AppSettings : Settings {
 		SETTING_STRING(DeviceColumns, L"");	// the Devices tab
 		SETTING_STRING(WslColumns, L"");	// the WSL tab
 		SETTING(WslShowThreads, 0, SettingType::Bool);	// the WSL tab shows the processes' threads
+		SETTING(WslTreeMode, 1, SettingType::Bool);	// the WSL tab's processes by parent (else flat under their distributions)
 		SETTING(WslLowerPane, 0, SettingType::Bool);	// the WSL tab's lower pane (the selected process's details)
 		SETTING(WslSplitterPos, 60, SettingType::Int32);	// percent of the WSL tab's height for the tree
 		SETTING_STRING(WslThreadColumns, L"");	// the WSL tab's lower pane's Threads page
@@ -164,6 +165,7 @@ struct AppSettings : Settings {
 	DEF_SETTING_STRING(DeviceColumns)
 	DEF_SETTING_STRING(WslColumns)
 	DEF_SETTING(WslShowThreads, int)
+	DEF_SETTING(WslTreeMode, int)
 	DEF_SETTING(WslLowerPane, int)
 	DEF_SETTING(WslSplitterPos, int)
 	DEF_SETTING_STRING(WslThreadColumns)

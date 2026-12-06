@@ -17,7 +17,7 @@
 
 //
 // The WSL tab: the installed WSL distributions (WinSys WslDistros: docker-desktop's too) and, under each running WSL 2
-// one, its Linux processes as a tree by parent, read by a helper the tab runs in the distribution (WinSys
+// one, its Linux processes as a tree by parent (or flat under it: Process Tree, Ctrl+T, the WslTreeMode setting), read by a helper the tab runs in the distribution (WinSys
 // WslProcessMonitor: one wsl.exe each, asked for a frame on every refresh, the previous request's frame taken). Which
 // distributions run is asked on a thread of the view's own every few seconds (wsl.exe --list --running, which never
 // starts one); a helper starts for each running one and stops when the distribution does or the tab closes (it keeps
@@ -101,6 +101,7 @@ public:
 		COMMAND_ID_HANDLER(ID_COLUMN_HIDE, OnHideColumn)
 		COMMAND_ID_HANDLER(ID_COLUMN_RESET, OnResetColumns)
 		COMMAND_ID_HANDLER(ID_VIEW_LOWERPANE, OnToggleLowerPane)
+		COMMAND_ID_HANDLER(ID_VIEW_PROCESSTREE, OnToggleTree)
 		COMMAND_ID_HANDLER(ID_VIEW_PROPERTIES, OnProperties)
 		CHAIN_MSG_MAP_ALT(CViewBase<CWslView>, 1)
 	END_MSG_MAP()
@@ -199,6 +200,8 @@ private:
 	LRESULT OnPorts(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	[[nodiscard]] std::vector<std::wstring> GetRunningDistros() const;
 	LRESULT OnToggleLowerPane(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
+	// Process Tree (the frame's, Ctrl+T, the Processes view's too): processes under their parents, or flat under their distributions
+	LRESULT OnToggleTree(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnSelectionChanged(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
 	LRESULT OnTimer(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
 
@@ -274,6 +277,7 @@ private:
 	std::unordered_map<Key, Row, KeyHash> m_Processes;
 	std::unordered_map<Key, Row, KeyHash> m_Threads;	// apart: a main thread's ID and start are its process's
 	bool m_ShowThreads{ false };
+	bool m_TreeMode{ true };	// processes under their parents; else flat, under their distributions
 	CToolBarCtrl m_Bar;	// right of the filter: Show Threads
 	CBarFont m_BarFont;
 	std::unordered_map<std::wstring, Monitor> m_Monitors;	// by distribution

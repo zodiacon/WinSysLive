@@ -90,6 +90,7 @@ LRESULT CWslView::OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, 
 		});
 	AddSimpleReBarBand(m_Filter.GetHwnd(), nullptr, FALSE, m_Filter.GetWidth());
 	m_ShowThreads = settings.WslShowThreads() != 0;
+	m_TreeMode = settings.WslTreeMode() != 0;
 	m_Bar = ToolbarHelper::CreateAndInitToolBar(m_hWndToolBar, s_BarButtons, _countof(s_BarButtons), BarImageSize);
 	m_BarFont.Apply(m_Bar);
 	AddSimpleReBarBand(m_Bar, nullptr, FALSE);
@@ -275,8 +276,11 @@ void CWslView::OnActivate(bool active) {
 	Frame()->GetUI().UIEnable(ID_VIEW_SELECTCOLUMNS, active);
 	// the Processes view's command too; enabled while either is active (OnFrameIdle keeps it so)
 	Frame()->GetUI().UIEnable(ID_VIEW_LOWERPANE, active);
-	if (active)
+	Frame()->GetUI().UIEnable(ID_VIEW_PROCESSTREE, active);
+	if (active) {
 		Frame()->GetUI().UISetCheck(ID_VIEW_LOWERPANE, m_LowerPane);
+		Frame()->GetUI().UISetCheck(ID_VIEW_PROCESSTREE, m_TreeMode);
+	}
 	if (active) {
 		UpdateStatus();
 		m_Tree.SetFocus();
@@ -288,6 +292,8 @@ void CWslView::OnFrameIdle() {
 	auto& ui = Frame()->GetUI();
 	ui.UIEnable(ID_VIEW_LOWERPANE, true);
 	ui.UISetCheck(ID_VIEW_LOWERPANE, m_LowerPane);
+	ui.UIEnable(ID_VIEW_PROCESSTREE, true);
+	ui.UISetCheck(ID_VIEW_PROCESSTREE, m_TreeMode);
 	// a process's (a thread's row: its process's), while it runs
 	auto row = GetSelectedRow();
 	ui.UIEnable(ID_VIEW_PROPERTIES, row && !row->Exited);
@@ -312,6 +318,24 @@ LRESULT CWslView::OnToggleLowerPane(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*h
 	settings.WslLowerPane(m_LowerPane);
 	settings.Save();
 	Frame()->GetUI().UISetCheck(ID_VIEW_LOWERPANE, m_LowerPane);
+	return 0;
+}
+
+LRESULT CWslView::OnToggleTree(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+	m_TreeMode = !m_TreeMode;
+	auto& settings = AppSettings::Get();
+	settings.WslTreeMode(m_TreeMode);
+	settings.Save();
+	// the rows stay (their items go and come back in their new places), so the selection is found again by its row
+	auto selected = GetSelectedRow();
+	m_Tree.BeginUpdate();
+	ArrangeTree();
+	if (m_SortColumn >= 0)
+		Sort();
+	m_Tree.EndUpdate();
+	if (selected && selected->Item)
+		m_Tree.SelectItem(selected->Item);
+	Frame()->GetUI().UISetCheck(ID_VIEW_PROCESSTREE, m_TreeMode);
 	return 0;
 }
 
@@ -658,12 +682,12 @@ void CWslView::DeleteItem(Row& row) {
 }
 
 void CWslView::ArrangeTree() {
-	// where each process row belongs: under its parent while that's shown, else its distribution
+	// where each process row belongs: under its parent while that's shown (in tree mode), else its distribution
 	auto shown = [&](Row const& row) {
 		return m_Distros.contains(row.Distro) && Matches(row);
 	};
 	auto placeOf = [&](Row const& row) -> Row* {
-		if (row.Parent)
+		if (m_TreeMode && row.Parent)
 			if (auto parent = m_Processes.find(*row.Parent); parent != m_Processes.end() && shown(parent->second))
 				return &parent->second;
 		auto distro = m_Distros.find(row.Distro);
@@ -677,11 +701,18 @@ void CWslView::ArrangeTree() {
 		if (!shown(row) || !place || !place->Item || place->Item != row.ParentItem)
 			DeleteItem(row);
 	}
-	// then come back, parents before their children
+	// then come back, parents before their children, each pass in PID order (unsorted siblings, the flat list
+	// especially, would otherwise be in the map's order)
+	std::vector<Row*> pending;
+	for (auto& [key, row] : m_Processes)
+		if (!row.Item && shown(row))
+			pending.push_back(&row);
+	std::ranges::sort(pending, [](Row* a, Row* b) { return a->Process.Pid < b->Process.Pid; });
 	for (bool added = true; added; ) {
 		added = false;
-		for (auto& [key, row] : m_Processes) {
-			if (row.Item || !shown(row))
+		for (auto prow : pending) {
+			auto& row = *prow;
+			if (row.Item)
 				continue;
 			auto place = placeOf(row);
 			if (!place || !place->Item)
