@@ -927,6 +927,113 @@ TEST(Wsl_LiveFindFiles) {
 	CHECK(!WslDistros::FindFiles(L"WinSysLive-no-such-distro", L"x", found, error) && !error.empty());
 }
 
+// the units script's output as kali-linux's systemd 261 printed it (properties in systemd's order, not -p's)
+TEST(Wsl_ParseUnits) {
+	const char output[] =
+		"#S\n"
+		"Id=cron.service\n"
+		"Description=Regular background program processing daemon\n"
+		"LoadState=loaded\n"
+		"ActiveState=active\n"
+		"SubState=running\n"
+		"FragmentPath=/usr/lib/systemd/system/cron.service\n"
+		"UnitFileState=enabled\n"
+		"ExecMainStartTimestamp=Sat 2026-12-05 15:36:13 EST\n"
+		"MainPID=188\n"
+		"MemoryCurrent=532480\n"
+		"TasksCurrent=1\n"
+		"\n"
+		"Id=apparmor.service\n"
+		"Description=apparmor.service\n"
+		"LoadState=not-found\n"
+		"ActiveState=inactive\n"
+		"SubState=dead\n"
+		"UnitFileState=\n"
+		"ExecMainStartTimestamp=\n"
+		"MainPID=0\n"
+		"MemoryCurrent=[not set]\n"
+		"TasksCurrent=18446744073709551615\n"
+		"\n"
+		"Id=Systemd-Failed.service\n"
+		"Description=Something that failed\n"
+		"LoadState=loaded\n"
+		"ActiveState=failed\n"
+		"SubState=failed\n"
+		"MainPID=0\n"
+		"#F\n"
+		"cron.service                                 enabled         enabled\n"
+		"ssh.service                                  disabled        disabled\n"
+		"sshd@.service                                indirect        disabled\n"
+		"sshd-unix-local@.service                     alias           -\n"
+		"dbus-org.freedesktop.hostname1.service       alias           -\n"
+		"getty@tty1.service                           enabled\n"
+		"#E\n";
+	std::vector<WslUnit> units;
+	bool systemd = false;
+	CHECK(WslDistros::ParseUnits(output, units, systemd) && systemd);
+	// three loaded, ssh and an instance installed; no templates or aliases; by name, case aside
+	CHECK_EQ(units.size(), 5u);
+	if (units.size() == 5) {
+		CHECK(units[0].Name == L"apparmor.service" && units[0].Load == L"not-found" && units[0].Memory == 0 && units[0].Tasks == 0);
+		auto& cron = units[1];
+		CHECK(cron.Name == L"cron.service" && cron.Active == L"active" && cron.Sub == L"running" && cron.UnitFile == L"enabled");
+		CHECK(cron.MainPid == 188 && cron.Memory == 532480 && cron.Tasks == 1);
+		CHECK(cron.Path == L"/usr/lib/systemd/system/cron.service" && cron.Started == L"Sat 2026-12-05 15:36:13 EST");
+		CHECK(cron.Description == L"Regular background program processing daemon");
+		CHECK(units[2].Name == L"getty@tty1.service" && units[2].Load.empty() && units[2].UnitFile == L"enabled");
+		CHECK(units[3].Name == L"ssh.service" && units[3].Load.empty() && units[3].UnitFile == L"disabled" && units[3].Active == L"inactive");
+		// the last block, without a blank line after it
+		CHECK(units[4].Name == L"Systemd-Failed.service" && units[4].Active == L"failed");
+	}
+	// systemd isn't init
+	CHECK(!WslDistros::ParseUnits("#N\n", units, systemd) && !systemd);
+	// cut short, or wsl.exe's message
+	CHECK(!WslDistros::ParseUnits("#S\nId=cron.service\n", units, systemd) && systemd);
+	CHECK(!WslDistros::ParseUnits("There is no distribution with the supplied name.\r\n", units, systemd) && systemd);
+}
+
+TEST(Wsl_UnitNames) {
+	CHECK(WslDistros::IsValidUnitName(L"cron.service"));
+	CHECK(WslDistros::IsValidUnitName(L"getty@tty1.service"));
+	CHECK(WslDistros::IsValidUnitName(L"systemd-fsck@dev-disk-by\\x2duuid-1234.service"));
+	CHECK(WslDistros::IsValidUnitName(L"user-runtime-dir@1000.service"));
+	CHECK(!WslDistros::IsValidUnitName(L".service"));
+	CHECK(!WslDistros::IsValidUnitName(L"cron"));
+	CHECK(!WslDistros::IsValidUnitName(L"cron.timer"));
+	CHECK(!WslDistros::IsValidUnitName(L"--force.service"));
+	CHECK(!WslDistros::IsValidUnitName(L"a b.service"));
+	CHECK(!WslDistros::IsValidUnitName(L"a;reboot;.service"));
+	CHECK(!WslDistros::IsValidUnitName(L"a\".service"));
+	std::wstring error;
+	CHECK(!WslDistros::ControlUnit(L"WinSysLive-no-such-distro", L"x y.service", WslUnitAction::Start, error) && error.starts_with(L"Not a service"));
+}
+
+TEST(Wsl_LiveUnits) {
+	auto running = WslDistros::GetRunning();
+	if (!running || running->empty()) {
+		printf("  no running distribution\n");
+		return;
+	}
+	auto& distro = running->front();
+	std::vector<WslUnit> units;
+	std::wstring error;
+	if (!WslDistros::GetUnits(distro, units, error)) {
+		printf("  %ls: %ls\n", distro.c_str(), error.c_str());
+		CHECK(error == L"systemd isn't running in this distribution");
+		return;
+	}
+	auto active = std::ranges::count_if(units, [](auto& u) { return u.Active == L"active"; });
+	printf("  %ls: %zu units, %lld active\n", distro.c_str(), units.size(), (long long)active);
+	CHECK(active > 0);
+	CHECK(std::ranges::all_of(units, [](auto& u) { return WslDistros::IsValidUnitName(u.Name); }));
+	// a running service has its main process
+	CHECK(std::ranges::any_of(units, [](auto& u) { return u.Sub == L"running" && u.MainPid > 1; }));
+	// a unit that isn't there: systemctl's message (no change to the distribution)
+	CHECK(!WslDistros::ControlUnit(distro, L"winsyslive-no-such-unit.service", WslUnitAction::Start, error) && !error.empty());
+	printf("  start of a missing unit: %ls\n", error.c_str());
+	CHECK(!WslDistros::GetUnits(L"WinSysLive-no-such-distro", units, error) && !error.empty());
+}
+
 TEST(Wsl_LiveHelper) {
 	auto running = WslDistros::GetRunning();
 	if (!running || running->empty()) {

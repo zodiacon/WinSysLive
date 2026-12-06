@@ -9,6 +9,7 @@
 #include "ColumnLayout.h"
 #include "FilterBox.h"
 #include "WslLowerPane.h"
+#include "WslDistroSheet.h"
 #include <CustomSplitterWindow.h>
 #include <thread>
 #include <mutex>
@@ -59,6 +60,9 @@ public:
 		SaveColumns();
 		SaveLayout();
 	}
+	bool ShowLinuxProcess(std::wstring const& distro, uint32_t pid) override {
+		return SelectProcess(distro, pid);
+	}
 	void OnDpiChanged(UINT /*dpi*/) override {
 		m_Tree.SetImageList(Frame()->GetImageList(), LVSIL_SMALL);
 		m_Pane.ResetImageList();
@@ -76,6 +80,7 @@ public:
 		MESSAGE_HANDLER(WM_CONTEXTMENU, OnContextMenu)
 		MESSAGE_HANDLER(WM_WSL_RUNNING, OnRunning)
 		MESSAGE_HANDLER(WM_WSL_ACTION, OnActionDone)
+		MESSAGE_HANDLER(WM_WSL_GOTO_PROCESS, OnGoToProcess)
 		MESSAGE_HANDLER(WM_TIMER, OnTimer)
 		COMMAND_HANDLER(IDC_VIEW_FILTER, EN_CHANGE, OnFilterChanged)
 		// the toolbar's, which comes to the view itself (through the rebar), not routed by the frame
@@ -171,6 +176,8 @@ private:
 	LRESULT OnDestroy(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
 	LRESULT OnRunning(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
 	LRESULT OnActionDone(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
+	// a distribution sheet's Go to Process (it's on a thread of its own)
+	LRESULT OnGoToProcess(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
 	LRESULT OnSelectColumns(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnHideColumn(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnResetColumns(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);

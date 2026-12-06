@@ -2517,6 +2517,13 @@ void CMainFrame::GoToDriver(std::wstring const& path) {
 		});
 }
 
+void CMainFrame::GoToLinuxProcess(std::wstring const& distro, uint32_t pid) {
+	Jump([&] {
+		if (auto view = ActivateTab(TabType::Wsl); view && !view->ShowLinuxProcess(distro, pid))
+			AtlMessageBox(m_hWnd, std::format(L"Process {} isn't in {} anymore.", pid, distro).c_str(), IDR_MAINFRAME, MB_ICONINFORMATION);
+		});
+}
+
 void CMainFrame::OnFinderHover(HWND hWnd) {
 	if (!hWnd) {
 		if (m_FinderSavedStatus)

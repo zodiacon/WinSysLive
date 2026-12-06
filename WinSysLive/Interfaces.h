@@ -62,6 +62,8 @@ struct IMainFrame abstract : IIconSource {
 	virtual void GoToKernelModule(std::wstring const& path) = 0;
 	// switches to the Drivers tab and selects the driver service whose image is the file, or says there's none
 	virtual void GoToDriver(std::wstring const& path) = 0;
+	// switches to the WSL tab and selects the Linux process, or says it isn't there anymore
+	virtual void GoToLinuxProcess(std::wstring const& distro, uint32_t pid) = 0;
 	// the alert rule dialog with the rule filled in; on OK the rule is added (enabled, saved, the alerts icon shown)
 	virtual void AddAlertRule(AlertRule const& rule) = 0;
 	// the process rule dialog with the image name filled in; on OK the rule is added, saved and applied to the running ones
@@ -107,6 +109,8 @@ struct IView abstract {
 	virtual bool ShowDriver(std::wstring const& /*path*/) { return false; }
 	// the Services tab: selects the service (by name), clearing a filter that hides it; false if there's none
 	virtual bool ShowService(std::wstring const& /*name*/) { return false; }
+	// the WSL tab: selects a distribution's Linux process, clearing a filter that hides it; false if it's not there
+	virtual bool ShowLinuxProcess(std::wstring const& /*distro*/, uint32_t /*pid*/) { return false; }
 	// the Object Manager tab: opens the directory (or the directory of the object) at an object namespace path; false if
 	// the tab can't (it reports why in the status line)
 	virtual bool ShowObjectPath(std::wstring const& /*path*/) { return false; }

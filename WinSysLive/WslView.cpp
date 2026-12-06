@@ -193,8 +193,19 @@ void CWslView::FindFiles(std::wstring const& selected) {
 	CWslFindDlg dlg(std::move(running), m_FindText, selected);
 	auto result = dlg.DoModal(m_hWnd);
 	m_FindText = dlg.GetText();
-	if (result == IDOK && dlg.GetTarget() && !SelectProcess(dlg.GetTarget()->Distro, dlg.GetTarget()->Pid))
-		AtlMessageBox(m_hWnd, L"The process isn't there anymore.", IDR_MAINFRAME, MB_ICONINFORMATION);
+	// through the frame, for Go Back
+	if (result == IDOK && dlg.GetTarget())
+		Frame()->GoToLinuxProcess(dlg.GetTarget()->Distro, dlg.GetTarget()->Pid);
+}
+
+LRESULT CWslView::OnGoToProcess(UINT /*uMsg*/, WPARAM wParam, LPARAM lParam, BOOL& /*bHandled*/) {
+	std::unique_ptr<std::wstring> distro(reinterpret_cast<std::wstring*>(lParam));
+	auto frame = Frame()->GetHwnd();
+	if (::IsIconic(frame))
+		::ShowWindow(frame, SW_RESTORE);
+	::SetForegroundWindow(frame);
+	Frame()->GoToLinuxProcess(*distro, (uint32_t)wParam);
+	return 0;
 }
 
 bool CWslView::SelectProcess(std::wstring const& distro, uint32_t pid) {
@@ -1102,6 +1113,7 @@ LRESULT CWslView::OnProperties(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCt
 		props.Running = row->Running;
 		props.Processes = row->Processes;
 		props.Threads = row->Threads;
+		props.View = m_hWnd;
 		ShowWslDistroProperties(std::move(props));
 		return 0;
 	}
