@@ -321,6 +321,9 @@
     <ClCompile Include="WslFindDlg.cpp">
       <Filter>Dialogs</Filter>
     </ClCompile>
+    <ClCompile Include="WslPortsDlg.cpp">
+      <Filter>Dialogs</Filter>
+    </ClCompile>
     <ClCompile Include="WslReniceDlg.cpp">
       <Filter>Dialogs</Filter>
     </ClCompile>
@@ -846,6 +849,9 @@
       <Filter>Dialogs</Filter>
     </ClInclude>
     <ClInclude Include="WslFindDlg.h">
+      <Filter>Dialogs</Filter>
+    </ClInclude>
+    <ClInclude Include="WslPortsDlg.h">
       <Filter>Dialogs</Filter>
     </ClInclude>
     <ClInclude Include="WslReniceDlg.h">

@@ -7,6 +7,7 @@
 #include "WslReniceDlg.h"
 #include "WslDistroSheet.h"
 #include "WslFindDlg.h"
+#include "WslPortsDlg.h"
 #include "FormatHelper.h"
 #include "Highlight.h"
 #include "AppSettings.h"
@@ -53,6 +54,7 @@ namespace {
 	const ToolBarButtonInfo s_BarButtons[] = {
 		{ ID_WSL_SHOWTHREADS, IDI_THREADS, BTNS_CHECK | BTNS_AUTOSIZE, L"Show Threads" },
 		{ ID_WSL_FINDFILES, IDI_FILE, BTNS_AUTOSIZE, L"Find Files" },
+		{ ID_WSL_PORTS, IDI_PORT, BTNS_AUTOSIZE, L"Ports" },
 	};
 	const int BarImageSize = 16;	// at 96 DPI
 }
@@ -184,13 +186,29 @@ LRESULT CWslView::OnFindFiles(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl
 	return 0;
 }
 
-void CWslView::FindFiles(std::wstring const& selected) {
+std::vector<std::wstring> CWslView::GetRunningDistros() const {
 	std::vector<std::wstring> running;
 	for (auto& [name, row] : m_Distros)
 		if (row.Running)
 			running.push_back(name);
 	std::ranges::sort(running, [](auto& a, auto& b) { return ::_wcsicmp(a.c_str(), b.c_str()) < 0; });
-	CWslFindDlg dlg(std::move(running), m_FindText, selected);
+	return running;
+}
+
+LRESULT CWslView::OnPorts(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+	// wslrelay.exe forwards localhost's ports to the VM
+	std::unordered_set<uint32_t> relays;
+	for (auto& p : Frame()->GetProcessManager().GetProcesses())
+		if (::_wcsicmp(p->GetImageName().c_str(), L"wslrelay.exe") == 0)
+			relays.insert(p->Id);
+	CWslPortsDlg dlg(GetRunningDistros(), std::move(relays));
+	if (dlg.DoModal(m_hWnd) == IDOK && dlg.GetTarget())
+		Frame()->GoToLinuxProcess(dlg.GetTarget()->Distro, dlg.GetTarget()->Pid);
+	return 0;
+}
+
+void CWslView::FindFiles(std::wstring const& selected) {
+	CWslFindDlg dlg(GetRunningDistros(), m_FindText, selected);
 	auto result = dlg.DoModal(m_hWnd);
 	m_FindText = dlg.GetText();
 	// through the frame, for Go Back

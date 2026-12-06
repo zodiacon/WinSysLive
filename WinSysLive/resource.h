@@ -885,6 +885,7 @@
 #define IDD_PROCESS_RULE                366
 #define IDD_WSL_RENICE                  370
 #define IDD_WSL_FIND                    371
+#define IDD_WSL_PORTS                   372
 #define IDI_VIRTUALMACHINE              364
 #define ID_SYSTEM_CERTIFICATES          33050
 #define IDC_CE_TREE                     1564
@@ -925,6 +926,7 @@
 #define ID_REGISTRY_COPYKEY             33038
 #define ID_WSL_SHOWTHREADS              33039
 #define ID_WSL_FINDFILES                33092
+#define ID_WSL_PORTS                    33093
 #define ID_MODULE_TOTALPE               33015
 #define IDD_PEFILE                      340
 #define ID_MODULE_IMAGE                 33016
@@ -1037,14 +1039,20 @@
 #define IDC_WF_STATUS                   1672
 #define IDC_WF_GOTO                     1673
 #define IDC_WF_COPY                     1674
+#define IDC_WP_LIST                     1675
+#define IDC_WP_LISTENING                1676
+#define IDC_WP_STATUS                   1677
+#define IDC_WP_GOTO                     1678
+#define IDC_WP_COPY                     1679
+#define IDC_WP_REFRESH                  1680
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        372
-#define _APS_NEXT_COMMAND_VALUE         33093
-#define _APS_NEXT_CONTROL_VALUE         1675
+#define _APS_NEXT_RESOURCE_VALUE        373
+#define _APS_NEXT_COMMAND_VALUE         33094
+#define _APS_NEXT_CONTROL_VALUE         1681
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

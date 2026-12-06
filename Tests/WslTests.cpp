@@ -1034,6 +1034,86 @@ TEST(Wsl_LiveUnits) {
 	CHECK(!WslDistros::GetUnits(L"WinSysLive-no-such-distro", units, error) && !error.empty());
 }
 
+// the ports script's output, its lines as kali-linux printed them
+TEST(Wsl_ParsePorts) {
+	const char output[] =
+		"#S\n"
+		"/proc/net/tcp:  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+		"/proc/net/tcp:   0: 0100007F:8C63 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 13269 1 ffff8d3775666f00 100 0 0 10 0\n"
+		"/proc/net/tcp:   4: 00000000:0016 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 9365 1 ffff8d35d89dd340 100 0 0 10 0\n"
+		"/proc/net/tcp:   7: 0100007F:8C63 0100007F:D431 06 00000000:00000000 03:00000F2A 00000000     0        0 0 3 ffff8d35d89dd341\n"
+		"/proc/net/tcp6:   0: 00000000000000000000000000000000:0016 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 9367 1 ffff8d35d89dd342 100 0 0 10 0\n"
+		"/proc/net/udp:   sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode ref pointer drops\n"
+		"/proc/net/udp:  1234: 3500007F:0035 00000000:0000 07 00000000:00000000 00:00000000 00000000   989        0 13387 2 ffff8d34e7952e43 0\n"
+		"#P 1 systemd\n"
+		"socket:[52623]\n"
+		"#P 273 node server\n"
+		"socket:[13269]\n"
+		"socket:[13269]\n"
+		"#P 280 node\n"
+		"socket:[13269]\n"
+		"#P 91 systemd-resolve\n"
+		"socket:[13387]\n"
+		"#E\n";
+	auto ports = WslDistros::ParsePorts(output);
+	CHECK(ports.has_value());
+	if (!ports)
+		return;
+	// 13269 held by two processes (once each, though one holds it twice); the others once
+	CHECK_EQ(ports->size(), 6u);
+	auto held = std::ranges::count_if(*ports, [](auto& p) { return p.Socket.Inode == 13269; });
+	CHECK_EQ(held, 2);
+	auto node = std::ranges::find_if(*ports, [](auto& p) { return p.Pid == 273; });
+	CHECK(node != ports->end() && node->ProcessName == L"node server" && node->Socket.Listening && node->Socket.LocalPort == 35939
+		&& node->Socket.LocalAddress == L"127.0.0.1");
+	// ssh's listeners, held by a process of another distribution: no process here
+	auto ssh = std::ranges::count_if(*ports, [](auto& p) { return p.Socket.LocalPort == 22 && p.Pid == 0; });
+	CHECK_EQ(ssh, 2);
+	auto v6 = std::ranges::find_if(*ports, [](auto& p) { return p.Socket.Inode == 9367; });
+	CHECK(v6 != ports->end() && v6->Socket.IPv6 && v6->Socket.LocalAddress == L"::");
+	// TIME_WAIT: no inode, no process
+	auto closing = std::ranges::find_if(*ports, [](auto& p) { return p.Socket.State == 6; });
+	CHECK(closing != ports->end() && closing->Pid == 0 && closing->Socket.RemotePort == 54321);
+	auto dns = std::ranges::find_if(*ports, [](auto& p) { return p.Socket.Kind == WslSocketKind::Udp; });
+	CHECK(dns != ports->end() && dns->Pid == 91 && dns->Socket.LocalPort == 53 && dns->Socket.LocalAddress == L"127.0.0.53");
+	// cut short, or wsl.exe's message
+	CHECK(!WslDistros::ParsePorts("#S\n/proc/net/tcp:   0: 0100007F:8C63 00000000:0000 0A 0:0 0:0 0 0 0 1 1\n"));
+	CHECK(!WslDistros::ParsePorts("There is no distribution with the supplied name.\r\n"));
+}
+
+TEST(Wsl_ParsePortProxy) {
+	WslPortProxy proxy;
+	CHECK(WslDistros::ParsePortProxy(L"0.0.0.0/8080", L"172.20.1.2/80", proxy));
+	CHECK(proxy.ListenAddress == L"0.0.0.0" && proxy.ListenPort == 8080 && proxy.ConnectAddress == L"172.20.1.2" && proxy.ConnectPort == 80);
+	CHECK(WslDistros::ParsePortProxy(L"::/22", L"wsl.local/2222", proxy));
+	CHECK(proxy.ListenAddress == L"::" && proxy.ListenPort == 22 && proxy.ConnectAddress == L"wsl.local" && proxy.ConnectPort == 2222);
+	CHECK(WslDistros::ParsePortProxy(L"*/443", L"127.0.0.1/8443", proxy) && proxy.ListenAddress == L"*");
+	CHECK(!WslDistros::ParsePortProxy(L"0.0.0.0", L"1.2.3.4/80", proxy));
+	CHECK(!WslDistros::ParsePortProxy(L"0.0.0.0/", L"1.2.3.4/80", proxy));
+	CHECK(!WslDistros::ParsePortProxy(L"/80", L"1.2.3.4/80", proxy));
+	CHECK(!WslDistros::ParsePortProxy(L"0.0.0.0/80", L"1.2.3.4/70000", proxy));
+	CHECK(!WslDistros::ParsePortProxy(L"0.0.0.0/8x", L"1.2.3.4/80", proxy));
+}
+
+TEST(Wsl_LivePorts) {
+	auto proxies = WslDistros::GetPortProxies();
+	printf("  %zu portproxy rules\n", proxies.size());
+	auto running = WslDistros::GetRunning();
+	if (!running || running->empty()) {
+		printf("  no running distribution\n");
+		return;
+	}
+	std::vector<WslPort> ports;
+	std::wstring error;
+	CHECK(WslDistros::GetPorts(running->front(), ports, error));
+	auto listening = std::ranges::count_if(ports, [](auto& p) { return p.Socket.Listening; });
+	auto held = std::ranges::count_if(ports, [](auto& p) { return p.Pid != 0; });
+	printf("  %ls: %zu sockets, %lld listening, %lld held by its processes\n", running->front().c_str(), ports.size(), (long long)listening, (long long)held);
+	CHECK(held > 0);
+	CHECK(std::ranges::all_of(ports, [](auto& p) { return p.Socket.Kind == WslSocketKind::Tcp || p.Socket.Kind == WslSocketKind::Udp; }));
+	CHECK(!WslDistros::GetPorts(L"WinSysLive-no-such-distro", ports, error) && !error.empty());
+}
+
 TEST(Wsl_LiveHelper) {
 	auto running = WslDistros::GetRunning();
 	if (!running || running->empty()) {
