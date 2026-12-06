@@ -108,8 +108,8 @@ public:
 
 private:
 	enum class Column {
-		Name, Pid, ParentPid, User, State, Cpu, CpuTime, Threads, Resident, Virtual, StartTime, CommandLine, Processes,
-		Private, Shared, Swap, Executable, WorkingDirectory, ProcessGroup, Session, Terminal, Cgroup, PidNamespace,
+		Name, Pid, ParentPid, User, State, Cpu, CpuTime, Threads, Resident, Private, Shared, Swap, Virtual, StartTime,
+		CommandLine, Processes, Executable, WorkingDirectory, ProcessGroup, Session, Terminal, Cgroup, PidNamespace,
 		_Count
 	};
 
@@ -222,7 +222,9 @@ private:
 	std::wstring GetColumnText(Row const& row, Column column) const;
 	Row* GetSelectedRow() const;
 	void ShowContextMenu(Row const& row, POINT pt);
-	void Signal(Row const& row, PCWSTR signal, PCWSTR verb);
+	// asks first unless confirm is false (stop and continue)
+	void Signal(Row const& row, PCWSTR signal, PCWSTR verb, bool confirm = true);
+	void Renice(Row const& row);
 
 	// the tree on top; the lower pane (the selected process's details) can be hidden
 	CCustomHorSplitterWindow m_Splitter;

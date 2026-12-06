@@ -4,6 +4,7 @@
 #include <DpiHelper.h>
 #include "WslView.h"
 #include "WslProcessSheet.h"
+#include "WslReniceDlg.h"
 #include "FormatHelper.h"
 #include "Highlight.h"
 #include "AppSettings.h"
@@ -27,14 +28,14 @@ namespace {
 		{ L"CPU Time", L"CpuTime", 90, LVCFMT_RIGHT, true },
 		{ L"Threads", L"Threads", 60, LVCFMT_RIGHT, true },
 		{ L"Memory", L"Resident", 90, LVCFMT_RIGHT, true },
-		{ L"Virtual Size", L"Virtual", 100, LVCFMT_RIGHT, false },
-		{ L"Start Time", L"StartTime", 150, LVCFMT_LEFT, true },
-		{ L"Command Line", L"CommandLine", 400, LVCFMT_LEFT, true },
-		{ L"Processes", L"Processes", 75, LVCFMT_RIGHT, false },
 		// from /proc/<pid>/status: anonymous resident memory (private), file-backed and shared memory, swapped out
 		{ L"Private", L"Private", 90, LVCFMT_RIGHT, true, false, nullptr, 1 },
 		{ L"Shared", L"Shared", 90, LVCFMT_RIGHT, false },
 		{ L"Swap", L"Swap", 80, LVCFMT_RIGHT, false },
+		{ L"Virtual Size", L"Virtual", 100, LVCFMT_RIGHT, false },
+		{ L"Start Time", L"StartTime", 150, LVCFMT_LEFT, true },
+		{ L"Command Line", L"CommandLine", 400, LVCFMT_LEFT, true },
+		{ L"Processes", L"Processes", 75, LVCFMT_RIGHT, false },
 		{ L"Executable", L"Executable", 250, LVCFMT_LEFT, false },
 		{ L"Current Directory", L"Cwd", 200, LVCFMT_LEFT, false },
 		{ L"Process Group", L"ProcessGroup", 85, LVCFMT_RIGHT, false },
@@ -892,7 +893,7 @@ LRESULT CWslView::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam,
 void CWslView::ShowContextMenu(Row const& row, POINT pt) {
 	// a signal goes to a thread's whole process (kill): offered for processes only
 	bool process = !row.IsDistro && !row.IsThread && !row.Exited;
-	enum { Properties = 1, Terminate, Kill, Copy, CopyCommandLine };
+	enum { Properties = 1, Terminate, Kill, Suspend, Resume, Renice, Copy, CopyCommandLine, FirstSignal = 100 };
 	CMenu menu;
 	menu.CreatePopupMenu();
 	// a thread's row: its process's
@@ -901,12 +902,29 @@ void CWslView::ShowContextMenu(Row const& row, POINT pt) {
 	menu.AppendMenu(MF_SEPARATOR);
 	menu.AppendMenu(MF_STRING | (process ? 0 : MF_GRAYED), Terminate, L"&Terminate (SIGTERM)");
 	menu.AppendMenu(MF_STRING | (process ? 0 : MF_GRAYED), Kill, L"&Kill (SIGKILL)");
+	// stopped: by a signal or a debugger (T), or traced (t)
+	bool stopped = row.Process.State == L'T' || row.Process.State == L't';
+	menu.AppendMenu(MF_STRING | (process && !stopped ? 0 : MF_GRAYED), Suspend, L"&Suspend (SIGSTOP)");
+	menu.AppendMenu(MF_STRING | (process && stopped ? 0 : MF_GRAYED), Resume, L"Res&ume (SIGCONT)");
+	CMenu signals;
+	signals.CreatePopupMenu();
+	auto all = WslDistros::Signals();
+	for (int i = 0; i < (int)all.size(); i++)
+		signals.AppendMenu(MF_STRING, FirstSignal + i, std::format(L"SIG{} ({})\t{}", all[i].Name, all[i].Number, all[i].Description).c_str());
+	menu.AppendMenu(MF_POPUP | (process ? 0 : MF_GRAYED), signals.Detach(), L"Send Si&gnal");
+	menu.AppendMenu(MF_STRING | (process ? 0 : MF_GRAYED), Renice, std::format(L"Re&nice... ({})", row.Process.Nice).c_str());
 	menu.AppendMenu(MF_SEPARATOR);
 	menu.AppendMenu(MF_STRING, Copy, L"&Copy\tCtrl+C");
 	menu.AppendMenu(MF_STRING | (!row.IsDistro && !row.IsThread && !row.Process.CommandLine.empty() ? 0 : MF_GRAYED), CopyCommandLine, L"Copy Command &Line");
 	// the row may be gone after the menu (refreshes go on): copied first
 	Row copy = row;
-	switch (::TrackPopupMenuEx(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, m_hWnd, nullptr)) {
+	auto cmd = ::TrackPopupMenuEx(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, m_hWnd, nullptr);
+	if (cmd >= FirstSignal && cmd < FirstSignal + (int)all.size()) {
+		auto& sig = all[cmd - FirstSignal];
+		Signal(copy, sig.Name, std::format(L"Send SIG{} to", sig.Name).c_str());
+		return;
+	}
+	switch (cmd) {
 		case Properties:
 		{
 			BOOL handled;
@@ -915,6 +933,9 @@ void CWslView::ShowContextMenu(Row const& row, POINT pt) {
 		}
 		case Terminate: Signal(copy, L"TERM", L"Terminate"); break;
 		case Kill: Signal(copy, L"KILL", L"Kill"); break;
+		case Suspend: Signal(copy, L"STOP", L"Suspend", false); break;
+		case Resume: Signal(copy, L"CONT", L"Resume", false); break;
+		case Renice: this->Renice(copy); break;
 		case Copy:
 		{
 			BOOL handled;
@@ -973,16 +994,27 @@ LRESULT CWslView::OnProperties(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCt
 	return 0;
 }
 
-void CWslView::Signal(Row const& row, PCWSTR signal, PCWSTR verb) {
+void CWslView::Signal(Row const& row, PCWSTR signal, PCWSTR verb, bool confirm) {
 	auto& p = row.Process;
 	auto text = std::format(L"{} {} (PID {}) in {}?{}", verb, p.Name, p.Pid, row.Distro,
-		p.Pid == 1 ? L"\n\nIt's the distribution's init: the distribution stops." : L"");
-	if (AtlMessageBox(m_hWnd, text.c_str(), IDR_MAINFRAME, MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) != IDOK)
+		p.Pid == 1 ? L"\n\nIt's the distribution's init: the distribution may stop." : L"");
+	if (confirm && AtlMessageBox(m_hWnd, text.c_str(), IDR_MAINFRAME, MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) != IDOK)
 		return;
 	CWaitCursor wait;
 	std::wstring error;
 	if (!WslDistros::Signal(row.Distro, p.Pid, signal, error))
 		AtlMessageBox(m_hWnd, std::format(L"{} {} (PID {}) failed: {}", verb, p.Name, p.Pid, error).c_str(), IDR_MAINFRAME, MB_ICONERROR);
+}
+
+void CWslView::Renice(Row const& row) {
+	auto& p = row.Process;
+	CWslReniceDlg dlg(std::format(L"{} (PID {}) in {}, now {}:", p.Name, p.Pid, row.Distro, p.Nice), p.Nice);
+	if (dlg.DoModal(m_hWnd) != IDOK || dlg.GetNice() == p.Nice)
+		return;
+	CWaitCursor wait;
+	std::wstring error;
+	if (!WslDistros::Renice(row.Distro, p.Pid, dlg.GetNice(), error))
+		AtlMessageBox(m_hWnd, std::format(L"Renice {} (PID {}) failed: {}", p.Name, p.Pid, error).c_str(), IDR_MAINFRAME, MB_ICONERROR);
 }
 
 LRESULT CWslView::OnCopy(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {

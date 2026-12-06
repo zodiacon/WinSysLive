@@ -312,6 +312,9 @@
     <ClCompile Include="WslProcessSheet.cpp">
       <Filter>Dialogs</Filter>
     </ClCompile>
+    <ClCompile Include="WslReniceDlg.cpp">
+      <Filter>Dialogs</Filter>
+    </ClCompile>
     <ClCompile Include="NetworkTracking.cpp">
       <Filter>Helpers</Filter>
     </ClCompile>
@@ -822,6 +825,9 @@
       <Filter>Helpers</Filter>
     </ClInclude>
     <ClInclude Include="WslProcessSheet.h">
+      <Filter>Dialogs</Filter>
+    </ClInclude>
+    <ClInclude Include="WslReniceDlg.h">
       <Filter>Dialogs</Filter>
     </ClInclude>
     <ClInclude Include="NetworkTracking.h">

@@ -591,6 +591,78 @@ TEST(Wsl_ParseFrameStatusLinksCgroup) {
 	CHECK_EQ(tmux->CommandLine, std::wstring(L"tmux new -s work"));
 }
 
+TEST(Wsl_SignalsAndNice) {
+	auto signals = WslDistros::Signals();
+	CHECK(!signals.empty());
+	// by number, each name once
+	CHECK(std::ranges::is_sorted(signals, {}, &WslSignal::Number));
+	std::unordered_set<std::wstring> names;
+	for (auto& sig : signals)
+		names.insert(sig.Name);
+	CHECK_EQ(names.size(), signals.size());
+	auto number = [&](PCWSTR name) {
+		auto it = std::ranges::find_if(signals, [&](auto& sig) { return wcscmp(sig.Name, name) == 0; });
+		return it == signals.end() ? -1 : it->Number;
+	};
+	CHECK(number(L"KILL") == 9 && number(L"TERM") == 15 && number(L"CONT") == 18 && number(L"STOP") == 19);
+	// out of range: refused before wsl.exe runs (no distribution needed)
+	std::wstring error;
+	CHECK(!WslDistros::Renice(L"no-such-distro", 1, 20, error) && !error.empty());
+	CHECK(!WslDistros::Renice(L"no-such-distro", 1, -21, error));
+}
+
+// a sleep that a wsl.exe holds (a process outlives its wsl.exe only as a service): renice it, stop it, continue it and
+// kill it, each seen in the root helper's frames
+TEST(Wsl_LiveSignalsAndRenice) {
+	auto running = WslDistros::GetRunning();
+	if (!running || running->empty()) {
+		printf("  no running distribution\n");
+		return;
+	}
+	auto& distro = running->front();
+	auto command = L"wsl.exe -d " + distro + L" -u root --exec /bin/sh -c \"echo $$; exec sleep 60\"";
+	auto pipe = ::_wpopen(command.c_str(), L"r");
+	CHECK(pipe != nullptr);
+	if (!pipe)
+		return;
+	char line[64]{};
+	uint32_t pid = ::fgets(line, sizeof(line), pipe) ? (uint32_t)atoi(line) : 0;
+	CHECK(pid != 0);
+	WslProcessMonitor monitor;
+	CHECK(monitor.Start(distro, true));
+	// waits for a frame where the sleep satisfies the condition (gone: nullptr)
+	auto wait = [&](auto condition) {
+		for (int i = 0; i < 50; i++) {
+			if (monitor.GetSystem())
+				monitor.Request();
+			::Sleep(200);
+			if (auto frame = monitor.TakeFrame()) {
+				auto it = std::ranges::find(frame->Processes, pid, &WslProcess::Pid);
+				if (condition(it == frame->Processes.end() ? nullptr : &*it))
+					return true;
+			}
+		}
+		return false;
+	};
+	std::wstring error;
+	if (pid) {
+		CHECK(wait([](WslProcess const* p) { return p && p->Name == L"sleep" && p->Nice == 0; }));
+		CHECK(WslDistros::Renice(distro, pid, 7, error));
+		CHECK(wait([](WslProcess const* p) { return p && p->Nice == 7; }));
+		CHECK(WslDistros::Signal(distro, pid, L"STOP", error));
+		CHECK(wait([](WslProcess const* p) { return p && p->State == L'T'; }));
+		CHECK(WslDistros::Signal(distro, pid, L"CONT", error));
+		CHECK(wait([](WslProcess const* p) { return p && p->State == L'S'; }));
+		CHECK(WslDistros::Signal(distro, pid, L"KILL", error));
+		CHECK(wait([](WslProcess const* p) { return p == nullptr; }));
+		// gone: kill and renice say so
+		CHECK(!WslDistros::Signal(distro, pid, L"TERM", error) && !error.empty());
+		printf("  a gone process: %ls\n", error.c_str());
+		CHECK(!WslDistros::Renice(distro, pid, 1, error));
+	}
+	::_pclose(pipe);
+}
+
 TEST(Wsl_LiveHelper) {
 	auto running = WslDistros::GetRunning();
 	if (!running || running->empty()) {

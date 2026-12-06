@@ -883,6 +883,7 @@
 #define IDD_VIRTUALMACHINES             363
 #define IDD_PROCESS_RULES               365
 #define IDD_PROCESS_RULE                366
+#define IDD_WSL_RENICE                  370
 #define IDI_VIRTUALMACHINE              364
 #define ID_SYSTEM_CERTIFICATES          33050
 #define IDC_CE_TREE                     1564
@@ -1023,14 +1024,18 @@
 #define IDC_PCOLOR_DEFAULT10            1661
 #define IDC_PCOLOR_DEFAULT11            1662
 #define IDC_PCOLOR_DEFAULT12            1663
+#define IDC_RN_PROMPT                   1664
+#define IDC_RN_NICE                     1665
+#define IDC_RN_SPIN                     1666
+#define IDC_RN_STATUS                   1667
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        370
+#define _APS_NEXT_RESOURCE_VALUE        371
 #define _APS_NEXT_COMMAND_VALUE         33092
-#define _APS_NEXT_CONTROL_VALUE         1664
+#define _APS_NEXT_CONTROL_VALUE         1668
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif
