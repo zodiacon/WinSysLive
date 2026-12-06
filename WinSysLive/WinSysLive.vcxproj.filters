@@ -174,6 +174,9 @@
     <ClCompile Include="WslMemoryPage.cpp">
       <Filter>Pages</Filter>
     </ClCompile>
+    <ClCompile Include="WslNetworkPage.cpp">
+      <Filter>Pages</Filter>
+    </ClCompile>
     <ClCompile Include="WslModulesPage.cpp">
       <Filter>Pages</Filter>
     </ClCompile>
@@ -657,6 +660,9 @@
       <Filter>Pages</Filter>
     </ClInclude>
     <ClInclude Include="WslMemoryPage.h">
+      <Filter>Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="WslNetworkPage.h">
       <Filter>Pages</Filter>
     </ClInclude>
     <ClInclude Include="WslModulesPage.h">

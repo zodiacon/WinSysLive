@@ -10,6 +10,7 @@
 #include "WslThreadsPage.h"
 #include "WslEnvironmentPage.h"
 #include "WslMemoryPage.h"
+#include "WslNetworkPage.h"
 #include "resource.h"
 
 //
@@ -23,7 +24,7 @@ struct WslProcessProperties {
 	int64_t StartTime{ 0 };		// FILETIME
 	uint32_t ClockTicks{ 100 };	// the distribution's ticks a second
 	// settings, which belong to the UI thread
-	std::wstring FileColumns, ModuleColumns, ThreadColumns, EnvironmentColumns, MemoryColumns;
+	std::wstring FileColumns, ModuleColumns, ThreadColumns, EnvironmentColumns, MemoryColumns, NetworkColumns;
 	int UpdateInterval{ 1000 };
 };
 
@@ -97,8 +98,9 @@ private:
 };
 
 //
-// The list pages: Environment and Memory (CWslEnvironmentPage, CWslMemoryPage), and the WSL tab's lower pane's File
-// Descriptors, Modules and Threads (CWslFilesPage, CWslModulesPage, CWslThreadsPage), on the sheet's thread, with the column layouts copied into WslProcessProperties (changes to them
+// The list pages: Environment, Memory and Network (CWslEnvironmentPage, CWslMemoryPage, CWslNetworkPage), and the WSL
+// tab's lower pane's File Descriptors, Modules and Threads (CWslFilesPage, CWslModulesPage, CWslThreadsPage), on the
+// sheet's thread, with the column layouts copied into WslProcessProperties (changes to them
 // aren't saved). Activating one asks the sheet for its details at once.
 //
 template<typename TPage>
@@ -218,6 +220,7 @@ private:
 	std::unique_ptr<CWslSheetListPage<CWslThreadsPage>> m_Threads;
 	std::unique_ptr<CWslSheetListPage<CWslModulesPage>> m_Modules;
 	std::unique_ptr<CWslSheetListPage<CWslFilesPage>> m_Files;
+	std::unique_ptr<CWslSheetListPage<CWslNetworkPage>> m_Network;
 };
 
 // opens the sheet on a new thread, which ends when the sheet is closed

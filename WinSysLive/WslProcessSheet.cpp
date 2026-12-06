@@ -255,6 +255,8 @@ CWslProcessSheet::CWslProcessSheet(WslProcessProperties props) : m_Props(std::mo
 	AddPage(*m_Modules);
 	m_Files = std::make_unique<CWslSheetListPage<CWslFilesPage>>(L"File Descriptors", IDI_HANDLES, m_Props.FileColumns, activated);
 	AddPage(*m_Files);
+	m_Network = std::make_unique<CWslSheetListPage<CWslNetworkPage>>(L"Network", IDI_NETWORK, m_Props.NetworkColumns, activated);
+	AddPage(*m_Network);
 }
 
 void CWslProcessSheet::OnSheetInitialized() {
@@ -329,6 +331,8 @@ WslDetailKind CWslProcessSheet::GetWantedKinds() const {
 		kinds |= WslDetailKind::Environment;
 	else if (m_Memory->m_hWnd && active == m_Memory->m_hWnd)
 		kinds |= WslDetailKind::Memory;
+	else if (m_Network->m_hWnd && active == m_Network->m_hWnd)
+		kinds |= WslDetailKind::Network;
 	return kinds;
 }
 
@@ -370,7 +374,8 @@ void CWslProcessSheet::Apply(WslFrame const& frame) {
 		|| (has(WslDetailKind::Files) && details.FilesAccess == WslAccess::Gone)
 		|| (has(WslDetailKind::Maps) && details.MapsAccess == WslAccess::Gone)
 		|| (has(WslDetailKind::Environment) && details.EnvironmentAccess == WslAccess::Gone)
-		|| (has(WslDetailKind::Memory) && details.MemoryAccess == WslAccess::Gone)) {
+		|| (has(WslDetailKind::Memory) && details.MemoryAccess == WslAccess::Gone)
+		|| (has(WslDetailKind::Network) && details.NetworkAccess == WslAccess::Gone)) {
 		SetExited();
 		return;
 	}
@@ -389,6 +394,9 @@ void CWslProcessSheet::Apply(WslFrame const& frame) {
 	if (has(WslDetailKind::Memory))
 		if (auto page = m_Memory->GetPage())
 			page->Update(details);
+	if (has(WslDetailKind::Network))
+		if (auto page = m_Network->GetPage())
+			page->Update(details);
 }
 
 void CWslProcessSheet::SetExited() {
@@ -403,6 +411,7 @@ void CWslProcessSheet::SetExited() {
 	m_Threads->SetExited();
 	m_Modules->SetExited();
 	m_Files->SetExited();
+	m_Network->SetExited();
 }
 
 void ShowWslProcessProperties(WslProcessProperties props) {

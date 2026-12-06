@@ -411,6 +411,7 @@
     <ClCompile Include="WslReniceDlg.cpp" />
     <ClCompile Include="WslEnvironmentPage.cpp" />
     <ClCompile Include="WslMemoryPage.cpp" />
+    <ClCompile Include="WslNetworkPage.cpp" />
     <ClCompile Include="NetworkTracking.cpp" />
     <ClCompile Include="ProcessHistory.cpp" />
     <ClCompile Include="Recorders.cpp" />
@@ -579,6 +580,7 @@
     <ClInclude Include="WslReniceDlg.h" />
     <ClInclude Include="WslEnvironmentPage.h" />
     <ClInclude Include="WslMemoryPage.h" />
+    <ClInclude Include="WslNetworkPage.h" />
     <ClInclude Include="NetworkTracking.h" />
     <ClInclude Include="ProcessHistory.h" />
     <ClInclude Include="Recorders.h" />

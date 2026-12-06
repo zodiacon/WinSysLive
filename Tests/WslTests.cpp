@@ -272,6 +272,7 @@ TEST(Wsl_FileFlagsAndRequestLine) {
 	CHECK_EQ(WslProtocol::RequestLine(false, 1816, WslDetailKind::Maps | WslDetailKind::Threads), std::string("- mh 1816\n"));
 	CHECK_EQ(WslProtocol::RequestLine(true, 300, WslDetailKind::Files), std::string("t f 300\n"));
 	CHECK_EQ(WslProtocol::RequestLine(false, 7, WslDetailKind::Memory | WslDetailKind::Environment | WslDetailKind::Threads), std::string("- hes 7\n"));
+	CHECK_EQ(WslProtocol::RequestLine(false, 9, WslDetailKind::Network | WslDetailKind::Files), std::string("- fn 9\n"));
 	// no process, or nothing asked: no details
 	CHECK_EQ(WslProtocol::RequestLine(false, 0, WslDetailKind::Maps), std::string("- - 0\n"));
 	CHECK_EQ(WslProtocol::RequestLine(false, 5, WslDetailKind::None), std::string("- - 0\n"));
@@ -663,6 +664,92 @@ TEST(Wsl_LiveSignalsAndRenice) {
 	::_pclose(pipe);
 }
 
+// the tables' lines as Ubuntu 26.04's systemd-resolved (PID 87) had them
+TEST(Wsl_ParseSocketLine) {
+	// headers
+	CHECK(!WslProtocol::ParseSocketLine("/proc/87/net/tcp:  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode"));
+	CHECK(!WslProtocol::ParseSocketLine("/proc/87/net/unix:Num       RefCount Protocol Flags    Type St Inode Path"));
+	CHECK(!WslProtocol::ParseSocketLine("/proc/87/net/netlink:sk               Eth Pid        Groups   Rmem     Wmem     Dump  Locks    Drops    Inode"));
+	CHECK(!WslProtocol::ParseSocketLine("socket:[13382]"));
+
+	auto s = WslProtocol::ParseSocketLine("/proc/87/net/tcp:   3: 3500007F:0035 00000000:0000 0A 00000000:00000000 00:00000000 00000000   989        0 13388 1 ffff8d34e7952e40 100 0 0 10 5                     ");
+	CHECK(s && s->Kind == WslSocketKind::Tcp && !s->IPv6);
+	if (s) {
+		CHECK_EQ(s->LocalAddress, std::wstring(L"127.0.0.53"));
+		CHECK_EQ(s->LocalPort, 53u);
+		CHECK_EQ(s->RemoteAddress, std::wstring(L"0.0.0.0"));
+		CHECK(s->Listening && s->Uid == 989 && s->Inode == 13388);
+		CHECK_EQ(std::wstring(WslProtocol::SocketStateName(*s)), std::wstring(L"Listen"));
+		CHECK_EQ(std::wstring(WslProtocol::SocketKindName(*s)), std::wstring(L"TCP"));
+	}
+	s = WslProtocol::ParseSocketLine("/proc/87/net/tcp:   7: 0100007F:8213 0100007F:8EB8 01 0000000A:00000002 00:00000000 00000000  1000        0 13924 1 ffff8d3778d12500 20 4 10 10 16");
+	CHECK(s && s->LocalPort == 0x8213 && s->RemoteAddress == L"127.0.0.1" && s->RemotePort == 0x8EB8 && !s->Listening);
+	CHECK(s && s->SendQueue == 10 && s->ReceiveQueue == 2);
+	CHECK(s && std::wstring(WslProtocol::SocketStateName(*s)) == L"Established");
+	s = WslProtocol::ParseSocketLine("/proc/87/net/tcp6:   0: 00000000000000000000000000000000:0016 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 16589 1 ffff8d36068b9380 100 0 0 10 0");
+	CHECK(s && s->IPv6 && s->LocalAddress == L"::" && s->LocalPort == 22 && std::wstring(WslProtocol::SocketKindName(*s)) == L"TCP6");
+	// ::1, an IPv4-mapped address, a run of zeros inside
+	s = WslProtocol::ParseSocketLine("/proc/1/net/tcp6:   1: 00000000000000000000000001000000:0277 0000000000000000FFFF00000100000A:C350 01 00000000:00000000 00:00000000 00000000     0        0 777 1 0 20 4 10 10 16");
+	CHECK(s && s->LocalAddress == L"::1" && s->RemoteAddress == L"::ffff:10.0.0.1");
+	s = WslProtocol::ParseSocketLine("/proc/1/net/tcp6:   2: 000080FE00000000FF0A1502FEA8B7AA:0277 B80D0120000000000000000001000000:0050 01 00000000:00000000 00:00000000 00000000     0        0 778 1 0 20 4 10 10 16");
+	CHECK(s && s->LocalAddress == L"fe80::215:aff:aab7:a8fe" && s->RemoteAddress == L"2001:db8::1");
+	s = WslProtocol::ParseSocketLine("/proc/87/net/udp: 6051: 3600007F:0035 00000000:0000 07 00000000:00000000 00:00000000 00000000   989        0 13389 2 ffff8d34e793c980 0         ");
+	CHECK(s && s->Kind == WslSocketKind::Udp && s->LocalAddress == L"127.0.0.54" && s->LocalPort == 53 && s->Inode == 13389);
+	CHECK(s && std::wstring(WslProtocol::SocketStateName(*s)).empty() && !s->Listening);
+
+	s = WslProtocol::ParseSocketLine("/proc/87/net/unix:ffff8d349ad27080: 00000002 00000000 00010000 0001 01 33267 /run/WSL/1_interop");
+	CHECK(s && s->Kind == WslSocketKind::Unix && s->LocalAddress == L"/run/WSL/1_interop" && s->Listening && s->UnixType == 1 && s->Inode == 33267);
+	CHECK(s && std::wstring(WslProtocol::SocketStateName(*s)) == L"Listening" && std::wstring(WslProtocol::UnixTypeName(s->UnixType)) == L"Stream");
+	s = WslProtocol::ParseSocketLine("/proc/87/net/unix:ffff8d34e72dec00: 00000002 00000000 00000000 0002 01 40387 @15233593564356809768");
+	CHECK(s && s->LocalAddress == L"@15233593564356809768" && s->UnixType == 2 && !s->Listening);
+	CHECK(s && std::wstring(WslProtocol::SocketStateName(*s)) == L"Unconnected");
+	// unnamed, and a path with a space
+	s = WslProtocol::ParseSocketLine("/proc/87/net/unix:ffff8d34e7866300: 00000002 00000000 00000000 0002 03 21652");
+	CHECK(s && s->LocalAddress.empty() && s->Inode == 21652 && std::wstring(WslProtocol::SocketStateName(*s)) == L"Connected");
+	s = WslProtocol::ParseSocketLine("/proc/87/net/unix:ffff8d34e7866301: 00000002 00000000 00000000 0001 03 21653 /tmp/my socket  ");
+	CHECK(s && s->LocalAddress == L"/tmp/my socket");
+
+	s = WslProtocol::ParseSocketLine("/proc/87/net/netlink:ffff8d3487b66800 0   87         00000111 0        0        0     2        0        13382   ");
+	CHECK(s && s->Kind == WslSocketKind::Netlink && s->LocalAddress == L"Route" && s->LocalPort == 87 && s->Inode == 13382);
+}
+
+TEST(Wsl_ParseFrameNetwork) {
+	WslSystem system;
+	WslProtocol::ParseHeader(Header, system);
+	auto frame = WslProtocol::ParseFrame(WithFrameEnd(
+		"#N 87\n"
+		"socket:[13363]\n"
+		"socket:[13388]\n"
+		"socket:[13382]\n"
+		"socket:[33267]\n"
+		"socket:[13388]\n"
+		"/proc/87/net/tcp:  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+		"/proc/87/net/tcp:   3: 3500007F:0035 00000000:0000 0A 00000000:00000000 00:00000000 00000000   989        0 13388 1 ffff8d34e7952e40 100 0 0 10 5\n"
+		"/proc/87/net/tcp:   4: 00000000:0016 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 9365 1 ffff8d35d89dd340 100 0 0 10 0\n"
+		"/proc/87/net/unix:Num       RefCount Protocol Flags    Type St Inode Path\n"
+		"/proc/87/net/unix:ffff8d349ad27080: 00000002 00000000 00010000 0001 01 33267 /run/WSL/1_interop\n"
+		"/proc/87/net/netlink:sk               Eth Pid        Groups   Rmem     Wmem     Dump  Locks    Drops    Inode\n"
+		"/proc/87/net/netlink:ffff8d3487b66800 0   87         00000111 0        0        0     2        0        13382\n"
+		"#E\n"), system);
+	CHECK(frame && frame->Details);
+	if (!frame || !frame->Details)
+		return;
+	auto& d = *frame->Details;
+	CHECK(d.Kinds == WslDetailKind::Network && d.NetworkAccess == WslAccess::Ok);
+	// the process's only, in its descriptors' order, each once; 13363 in no table read
+	CHECK_EQ(d.Sockets.size(), size_t(4));
+	if (d.Sockets.size() == 4) {
+		CHECK(d.Sockets[0].Kind == WslSocketKind::Other && d.Sockets[0].Inode == 13363);
+		CHECK(d.Sockets[1].Kind == WslSocketKind::Tcp && d.Sockets[1].LocalPort == 53);
+		CHECK(d.Sockets[2].Kind == WslSocketKind::Netlink);
+		CHECK(d.Sockets[3].Kind == WslSocketKind::Unix && d.Sockets[3].LocalAddress == L"/run/WSL/1_interop");
+	}
+	frame = WslProtocol::ParseFrame(WithFrameEnd("#N 1\n#A\n#E\n"), system);
+	CHECK(frame && frame->Details && frame->Details->NetworkAccess == WslAccess::Denied && frame->Details->Sockets.empty());
+	frame = WslProtocol::ParseFrame(WithFrameEnd("#N 4242\n#G\n#E\n"), system);
+	CHECK(frame && frame->Details && frame->Details->NetworkAccess == WslAccess::Gone);
+}
+
 TEST(Wsl_LiveHelper) {
 	auto running = WslDistros::GetRunning();
 	if (!running || running->empty()) {
@@ -768,10 +855,18 @@ TEST(Wsl_LiveDetails) {
 			CHECK(!d->Regions.empty() && rss > 0);
 			CHECK(std::ranges::all_of(d->Environment, [](auto& v) { return !v.first.empty(); }));
 		}
+		// its sockets: systemd has Unix ones at least
+		d = details(root, 1, WslDetailKind::Network);
+		CHECK(d && d->NetworkAccess == WslAccess::Ok);
+		if (d) {
+			auto unix = std::ranges::count_if(d->Sockets, [](auto& s) { return s.Kind == WslSocketKind::Unix; });
+			printf("  PID 1's sockets: %zu, %lld Unix\n", d->Sockets.size(), (long long)unix);
+			CHECK(unix > 0);
+		}
 		// a PID nothing has
-		d = details(root, 99999999, all | more);
+		d = details(root, 99999999, all | more | WslDetailKind::Network);
 		CHECK(d && d->MapsAccess == WslAccess::Gone && d->FilesAccess == WslAccess::Gone && d->ThreadsAccess == WslAccess::Gone);
-		CHECK(d && d->EnvironmentAccess == WslAccess::Gone && d->MemoryAccess == WslAccess::Gone);
+		CHECK(d && d->EnvironmentAccess == WslAccess::Gone && d->MemoryAccess == WslAccess::Gone && d->NetworkAccess == WslAccess::Gone);
 	}
 	WslProcessMonitor user;
 	CHECK(user.Start(distro));
@@ -786,6 +881,8 @@ TEST(Wsl_LiveDetails) {
 		// init's environment and smaps are as its maps
 		auto e = details(user, 1, WslDetailKind::Environment | WslDetailKind::Memory);
 		CHECK(e && e->EnvironmentAccess == d->MapsAccess && e->MemoryAccess == d->MapsAccess);
+		auto n = details(user, 1, WslDetailKind::Network);
+		CHECK(n && n->NetworkAccess == d->MapsAccess);
 		// the threads' stat is anyone's
 		CHECK(d->ThreadsAccess == WslAccess::Ok && !d->Threads.empty());
 	}
