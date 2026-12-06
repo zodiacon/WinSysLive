@@ -3,6 +3,7 @@
 #include <ListViewhelper.h>
 #include <DpiHelper.h>
 #include "WslView.h"
+#include "WslProcessSheet.h"
 #include "FormatHelper.h"
 #include "Highlight.h"
 #include "AppSettings.h"
@@ -206,6 +207,9 @@ void CWslView::OnFrameIdle() {
 	auto& ui = Frame()->GetUI();
 	ui.UIEnable(ID_VIEW_LOWERPANE, true);
 	ui.UISetCheck(ID_VIEW_LOWERPANE, m_LowerPane);
+	// a process's (a thread's row: its process's), while it runs
+	auto row = GetSelectedRow();
+	ui.UIEnable(ID_VIEW_PROPERTIES, row && !row->IsDistro && !row->Exited);
 }
 
 void CWslView::SaveLayout() const {
@@ -857,9 +861,13 @@ LRESULT CWslView::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam,
 void CWslView::ShowContextMenu(Row const& row, POINT pt) {
 	// a signal goes to a thread's whole process (kill): offered for processes only
 	bool process = !row.IsDistro && !row.IsThread && !row.Exited;
-	enum { Terminate = 1, Kill, Copy, CopyCommandLine };
+	enum { Properties = 1, Terminate, Kill, Copy, CopyCommandLine };
 	CMenu menu;
 	menu.CreatePopupMenu();
+	// a thread's row: its process's
+	menu.AppendMenu(MF_STRING | (!row.IsDistro && !row.Exited ? 0 : MF_GRAYED), Properties, L"P&roperties...	Alt+Enter");
+	menu.SetMenuDefaultItem(Properties);
+	menu.AppendMenu(MF_SEPARATOR);
 	menu.AppendMenu(MF_STRING | (process ? 0 : MF_GRAYED), Terminate, L"&Terminate (SIGTERM)");
 	menu.AppendMenu(MF_STRING | (process ? 0 : MF_GRAYED), Kill, L"&Kill (SIGKILL)");
 	menu.AppendMenu(MF_SEPARATOR);
@@ -868,6 +876,12 @@ void CWslView::ShowContextMenu(Row const& row, POINT pt) {
 	// the row may be gone after the menu (refreshes go on): copied first
 	Row copy = row;
 	switch (::TrackPopupMenuEx(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, m_hWnd, nullptr)) {
+		case Properties:
+		{
+			BOOL handled;
+			OnProperties(0, ID_VIEW_PROPERTIES, nullptr, handled);
+			break;
+		}
 		case Terminate: Signal(copy, L"TERM", L"Terminate"); break;
 		case Kill: Signal(copy, L"KILL", L"Kill"); break;
 		case Copy:
@@ -878,6 +892,52 @@ void CWslView::ShowContextMenu(Row const& row, POINT pt) {
 		}
 		case CopyCommandLine: ClipboardHelper::CopyText(m_hWnd, copy.Process.CommandLine.c_str()); break;
 	}
+}
+
+LRESULT CWslView::OnDoubleClick(int /*idCtrl*/, LPNMHDR hdr, BOOL& bHandled) {
+	// the tree relays its list's double click as its own
+	if (hdr->hwndFrom != m_Tree) {
+		bHandled = FALSE;
+		return 0;
+	}
+	// the commands are in ALT_MSG_MAP(1), which only the frame routes to
+	BOOL handled;
+	if (reinterpret_cast<NMITEMACTIVATE*>(hdr)->iItem >= 0)
+		OnProperties(0, ID_VIEW_PROPERTIES, nullptr, handled);
+	return 0;
+}
+
+LRESULT CWslView::OnProperties(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+	auto row = GetSelectedRow();
+	if (!row || row->IsDistro || row->Exited)
+		return 0;
+	// a thread's row: its process
+	if (row->IsThread) {
+		if (!row->Parent)
+			return 0;
+		auto it = m_Processes.find(*row->Parent);
+		if (it == m_Processes.end() || it->second.Exited)
+			return 0;
+		row = &it->second;
+	}
+	WslProcessProperties props;
+	props.Distro = row->Distro;
+	props.Process = row->Process;
+	props.StartTime = row->StartTime;
+	if (auto m = m_Monitors.find(row->Distro); m != m_Monitors.end())
+		props.ClockTicks = m->second.System.ClockTicks;
+	if (row->Parent)
+		if (auto parent = m_Processes.find(*row->Parent); parent != m_Processes.end())
+			props.ParentName = parent->second.Process.Name;
+	// the lower pane's columns as they are now
+	m_Pane.SaveColumns();
+	auto& settings = AppSettings::Get();
+	props.FileColumns = settings.WslFileColumns();
+	props.ModuleColumns = settings.WslModuleColumns();
+	props.ThreadColumns = settings.WslThreadColumns();
+	props.UpdateInterval = settings.UpdateInterval();
+	ShowWslProcessProperties(std::move(props));
+	return 0;
 }
 
 void CWslView::Signal(Row const& row, PCWSTR signal, PCWSTR verb) {

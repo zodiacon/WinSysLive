@@ -62,6 +62,10 @@ public:
 		m_Filter.SetFont(font);
 		m_List.GetHeader().Invalidate();
 	}
+	// no rows (none came, or they were cleared)
+	bool IsEmpty() const {
+		return m_All.empty();
+	}
 	bool CanCopy() const {
 		return m_List.GetSelectedCount() > 0;
 	}
@@ -69,9 +73,14 @@ public:
 		BOOL handled;
 		OnCopy(0, ID_PAGE_COPY, nullptr, handled);
 	}
+	// the columns from this layout rather than the page's setting, and changes to them not saved: a property sheet's
+	// page, on a thread of its own (the settings are the UI thread's). Before the page is created
+	void UseColumns(std::wstring layout) {
+		m_FixedLayout = std::move(layout);
+	}
 	// puts the column layout in its setting and saves it (also done when the page is destroyed)
 	void SaveColumns() const {
-		if (m_List)
+		if (m_List && !m_FixedLayout)
 			T::StoreLayout(ColumnLayout::Format(GetShownColumns(), T::Columns()));
 	}
 
@@ -110,6 +119,7 @@ public:
 		COMMAND_ID_HANDLER(ID_COLUMN_RESET, OnResetColumns)
 		COMMAND_ID_HANDLER(ID_VIEW_SELECTCOLUMNS, OnSelectColumns)
 		NOTIFY_CODE_HANDLER(NM_CUSTOMDRAW, OnCustomDraw)
+		NOTIFY_CODE_HANDLER(LVN_KEYDOWN, OnListKeyDown)
 		CHAIN_MSG_MAP(CVirtualListView<T>)
 	END_MSG_MAP()
 
@@ -181,7 +191,7 @@ private:
 		m_Filter.Create(this->m_hWnd, IDC_PAGE_FILTER, 200, L"Filter (Ctrl+F)", m_List, [this](std::wstring const&) {
 			ShowRows(GetSelectedKey());
 			});
-		SetColumns(ColumnLayout::Parse(T::LoadLayout(), T::Columns()));
+		SetColumns(ColumnLayout::Parse(m_FixedLayout ? *m_FixedLayout : T::LoadLayout(), T::Columns()));
 		return 0;
 	}
 
@@ -293,6 +303,17 @@ private:
 		return CDRF_DODEFAULT;
 	}
 
+	LRESULT OnListKeyDown(int /*idCtrl*/, LPNMHDR hdr, BOOL& bHandled) {
+		// Ctrl+C in a property sheet, which has no accelerators (in the main window the frame's takes it first)
+		auto kd = reinterpret_cast<NMLVKEYDOWN*>(hdr);
+		if (hdr->hwndFrom != m_List || kd->wVKey != 'C' || ::GetKeyState(VK_CONTROL) >= 0) {
+			bHandled = FALSE;
+			return 0;
+		}
+		Copy();
+		return 0;
+	}
+
 	LRESULT OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& bHandled) {
 		CPoint pt(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
 		auto column = ColumnLayout::HeaderColumnAt(m_List, this->GetColumnManager(m_List), pt);
@@ -388,5 +409,6 @@ private:
 	std::unordered_map<std::wstring, TRow> m_All;	// by key: the live rows and the gone ones still shown
 	std::vector<TRow> m_Rows;	// the matching ones, in display order
 	bool m_Loaded{ false };	// details came: later rows are new
+	std::optional<std::wstring> m_FixedLayout;	// UseColumns'
 	int m_MenuColumn{ -1 };
 };

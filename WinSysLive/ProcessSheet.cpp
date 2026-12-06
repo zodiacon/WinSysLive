@@ -4,9 +4,7 @@
 #include <WTLHelper.h>
 #include <WinSys/ServiceManager.h>
 #include <WinSys/DotNet.h>
-#include <thread>
-#include <mutex>
-#include <atomic>
+#include "SheetThread.h"
 
 using namespace WinSys;
 
@@ -169,136 +167,17 @@ void CProcessSheet::Sample() {
 		KillTimer(SampleTimerId);
 }
 
-namespace {
-	// the sheets' threads, so the app can close them before it exits
-	struct SheetThread {
-		std::thread Thread;
-		std::shared_ptr<std::atomic<DWORD>> ThreadId;	// 0 once the thread is done
-		std::shared_ptr<std::atomic<HWND>> Window;		// the sheet, while it's open
-	};
-	std::mutex s_Lock;
-	std::vector<SheetThread> s_Threads;
-	std::atomic<bool> s_Closing;
-}
-
 void ShowProcessProperties(ProcessProperties props) {
-	std::lock_guard lock(s_Lock);
-	if (s_Closing)
-		return;
-	// the threads of sheets already closed
-	std::erase_if(s_Threads, [](auto& t) {
-		if (*t.ThreadId)
-			return false;
-		t.Thread.join();
-		return true;
-	});
-
-	auto id = std::make_shared<std::atomic<DWORD>>(0);
-	auto window = std::make_shared<std::atomic<HWND>>(nullptr);
-	std::thread thread([props = std::move(props), id, window]() mutable {
-		// a UI thread: at the class's normal, not two below as the workers start (ThreadPriority)
-		::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_NORMAL);
-		{
-			// a message queue, before CloseProcessProperties can post to it
-			MSG msg;
-			::PeekMessage(&msg, nullptr, 0, 0, PM_NOREMOVE);
-			*id = ::GetCurrentThreadId();
-			// the sheet's windows themed as the main thread's are
-			WTLHelper::InitThread();
-			// the Modules page's file properties are the shell's (SHObjectProperties)
-			auto com = ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-			CProcessSheet sheet(std::move(props));
-			if (!s_Closing && sheet.Create(nullptr)) {
-				// the sheet has no owner, so it's topmost as the main window is (Always on Top), or the main window
-				// covers it. Known before the setting is read, so a change in between reaches it either way
-				*window = sheet.m_hWnd;
-				if (AppSettings::Get().AlwaysOnTop())
-					sheet.SetWindowPos(HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-				sheet.ShowWindow(SW_SHOW);
-				// a modeless sheet stays open until its active page is gone (Close, Escape, the close box);
-				// CloseProcessProperties ends the loop with WM_QUIT
-				bool quit = true;
-				while (::GetMessage(&msg, nullptr, 0, 0)) {
-					// the sheet's modeless dialogs (the Memory page's regions) get their keys too (Tab, Escape)
-					auto root = msg.hwnd ? ::GetAncestor(msg.hwnd, GA_ROOT) : nullptr;
-					bool owned = root && root != sheet.m_hWnd && ::GetWindow(root, GW_OWNER) == sheet.m_hWnd;
-					if (owned ? !::IsDialogMessage(root, &msg) : !sheet.IsDialogMessage(&msg)) {
-						::TranslateMessage(&msg);
-						::DispatchMessage(&msg);
-					}
-					if (!sheet.IsWindow() || !sheet.GetActivePage()) {
-						quit = false;
-						break;
-					}
-				}
-				if (!quit && sheet.IsWindow()) {
-					// closed by the user: the sheet's modeless dialogs close as if their Close were clicked, so they can
-					// ask what they need to (a memory region's protection to restore). Not when the app is exiting
-					// (WM_QUIT): CloseProcessProperties waits only briefly for the thread, so the dialogs are just
-					// destroyed with the sheet (a region's protection is then restored without asking)
-					struct Owned {
-						HWND Sheet;
-						std::vector<HWND> Windows;
-					} owned{ sheet.m_hWnd };
-					::EnumThreadWindows(::GetCurrentThreadId(), [](HWND hWnd, LPARAM param) {
-						// dialogs only: the sheet owns its controls' tooltips too
-						auto& owned = *reinterpret_cast<Owned*>(param);
-						WCHAR name[16];
-						if (::GetWindow(hWnd, GW_OWNER) == owned.Sheet && ::GetClassName(hWnd, name, _countof(name))
-							&& ::wcscmp(name, L"#32770") == 0)
-							owned.Windows.push_back(hWnd);
-						return TRUE;
-						}, (LPARAM)&owned);
-					for (auto hWnd : owned.Windows)
-						if (::IsWindow(hWnd))
-							::SendMessage(hWnd, WM_CLOSE, 0, 0);
-				}
-				*window = nullptr;
-				if (sheet.IsWindow())
-					sheet.DestroyWindow();
-			}
-			if (SUCCEEDED(com))
-				::CoUninitialize();
-		}
-		WTLHelper::TermThread();
-		*id = 0;
-	});
-	// the thread sets its ID once it has a message queue
-	while (*id == 0 && ::WaitForSingleObject(thread.native_handle(), 0) == WAIT_TIMEOUT)
-		::Sleep(1);
-	s_Threads.push_back({ std::move(thread), id, window });
+	SheetThread::Start([props = std::move(props)](std::atomic<HWND>& window) mutable {
+		CProcessSheet sheet(std::move(props));
+		SheetThread::Run(sheet, window);
+		});
 }
 
 void SetProcessPropertiesTopmost(bool topmost) {
-	std::lock_guard lock(s_Lock);
-	for (auto& t : s_Threads) {
-		HWND hWnd = *t.Window;
-		DWORD tid = *t.ThreadId;
-		if (hWnd && tid && ::GetWindowThreadProcessId(hWnd, nullptr) == tid)
-			// asynchronous: the sheet's thread may be busy in a page's query
-			::SetWindowPos(hWnd, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
-				SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-	}
+	SheetThread::SetTopmost(topmost);
 }
 
 void CloseProcessProperties() {
-	std::vector<SheetThread> threads;
-	{
-		std::lock_guard lock(s_Lock);
-		s_Closing = true;
-		threads = std::move(s_Threads);
-	}
-	for (auto& t : threads)
-		if (DWORD tid = *t.ThreadId)
-			::PostThreadMessage(tid, WM_QUIT, 0, 0);
-	// a sheet stuck in a page's query isn't waited for long: the process is exiting anyway. One by one, as
-	// WaitForMultipleObjects takes at most 64 handles
-	auto deadline = ::GetTickCount64() + 3000;
-	for (auto& t : threads) {
-		auto now = ::GetTickCount64();
-		if (::WaitForSingleObject(t.Thread.native_handle(), now < deadline ? DWORD(deadline - now) : 0) == WAIT_OBJECT_0)
-			t.Thread.join();
-		else
-			t.Thread.detach();
-	}
+	SheetThread::CloseAll();
 }

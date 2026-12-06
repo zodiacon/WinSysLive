@@ -24,8 +24,9 @@
 // processes, in the Processes tab. CPU is a share of all of the VM's processors; memory is the resident set. New
 // processes are green and exited ones red for a while. Show Threads (the toolbar's, the WslShowThreads setting) has the
 // helper read every thread's stat too, and puts a process's threads under it, before its child processes (a thread's
-// TID in the PID column, its process's PID in Parent PID). The context menu: Terminate (SIGTERM) and Kill (SIGKILL), as
-// root in the distribution, after a confirmation; Copy, Copy Command Line. The helpers run as root, so the lower pane
+// TID in the PID column, its process's PID in Parent PID). The context menu: Properties (also double-click and
+// Alt+Enter: CWslProcessSheet), Terminate (SIGTERM) and Kill (SIGKILL), as root in the distribution, after a
+// confirmation; Copy, Copy Command Line. The helpers run as root, so the lower pane
 // (Lower Pane, Ctrl+L: CWslLowerPane, below the tree in a splitter) can show any process's details: the selected
 // process's (a thread's row: its process's), asked of its distribution's helper with each frame, for the page shown.
 //
@@ -81,6 +82,7 @@ public:
 		NOTIFY_CODE_HANDLER(TLVN_SORT, OnSort)
 		NOTIFY_CODE_HANDLER(TLVN_SELCHANGED, OnSelectionChanged)
 		NOTIFY_CODE_HANDLER(NM_RCLICK, OnRightClick)
+		NOTIFY_CODE_HANDLER(NM_DBLCLK, OnDoubleClick)
 		NOTIFY_CODE_HANDLER(NM_CUSTOMDRAW, OnCustomDraw)
 		CHAIN_MSG_MAP(CViewBase<CWslView>)
 	ALT_MSG_MAP(1)
@@ -90,6 +92,7 @@ public:
 		COMMAND_ID_HANDLER(ID_COLUMN_HIDE, OnHideColumn)
 		COMMAND_ID_HANDLER(ID_COLUMN_RESET, OnResetColumns)
 		COMMAND_ID_HANDLER(ID_VIEW_LOWERPANE, OnToggleLowerPane)
+		COMMAND_ID_HANDLER(ID_VIEW_PROPERTIES, OnProperties)
 		CHAIN_MSG_MAP_ALT(CViewBase<CWslView>, 1)
 	END_MSG_MAP()
 
@@ -170,6 +173,9 @@ private:
 	LRESULT OnGetDispInfo(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
 	LRESULT OnSort(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
 	LRESULT OnRightClick(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
+	LRESULT OnDoubleClick(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
+	// the selected process's property sheet (CWslProcessSheet)
+	LRESULT OnProperties(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnCustomDraw(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
 	LRESULT OnCopy(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnFind(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);

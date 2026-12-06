@@ -406,6 +406,8 @@
     <ClCompile Include="ColumnsDlg.cpp" />
     <ClCompile Include="ColumnsTreeDlg.cpp" />
     <ClCompile Include="ProcessSheet.cpp" />
+    <ClCompile Include="SheetThread.cpp" />
+    <ClCompile Include="WslProcessSheet.cpp" />
     <ClCompile Include="NetworkTracking.cpp" />
     <ClCompile Include="ProcessHistory.cpp" />
     <ClCompile Include="Recorders.cpp" />
@@ -569,6 +571,8 @@
     <ClInclude Include="ColumnsDlg.h" />
     <ClInclude Include="ColumnsTreeDlg.h" />
     <ClInclude Include="ProcessSheet.h" />
+    <ClInclude Include="SheetThread.h" />
+    <ClInclude Include="WslProcessSheet.h" />
     <ClInclude Include="NetworkTracking.h" />
     <ClInclude Include="ProcessHistory.h" />
     <ClInclude Include="Recorders.h" />

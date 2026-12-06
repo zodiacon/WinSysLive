@@ -300,6 +300,12 @@
     <ClCompile Include="ProcessSheet.cpp">
       <Filter>Dialogs</Filter>
     </ClCompile>
+    <ClCompile Include="SheetThread.cpp">
+      <Filter>Helpers</Filter>
+    </ClCompile>
+    <ClCompile Include="WslProcessSheet.cpp">
+      <Filter>Dialogs</Filter>
+    </ClCompile>
     <ClCompile Include="NetworkTracking.cpp">
       <Filter>Helpers</Filter>
     </ClCompile>
@@ -798,6 +804,12 @@
       <Filter>Dialogs</Filter>
     </ClInclude>
     <ClInclude Include="ProcessSheet.h">
+      <Filter>Dialogs</Filter>
+    </ClInclude>
+    <ClInclude Include="SheetThread.h">
+      <Filter>Helpers</Filter>
+    </ClInclude>
+    <ClInclude Include="WslProcessSheet.h">
       <Filter>Dialogs</Filter>
     </ClInclude>
     <ClInclude Include="NetworkTracking.h">
