@@ -5,6 +5,7 @@
 #include "FormatHelper.h"
 #include "Recorders.h"
 #include "LeakWatcher.h"
+#include "WslWatch.h"
 #include <WinSys/SecurityHelper.h>
 #include <WinSys/SystemInfo.h>
 #include <WinSys/ServiceManager.h>
@@ -147,10 +148,79 @@ void CAlerts::UpdateTampering(WinSys::ProcessManager<ProcessInfoEx>& pm) {
 			m_Integrity.CheckImage(p->Key);
 }
 
+void CAlerts::EvaluateLinux(size_t index, std::function<void(std::wstring, uint32_t, bool, std::wstring const&)> const& add, bool baseline, uint64_t tick) {
+	auto& rule = m_Rules[index];
+	auto& state = m_States[index];
+	auto& distros = m_Wsl->GetDistros();
+	// the distributions that stopped take their conditions with them
+	std::erase_if(state.Linux, [&](auto& pair) { return !distros.contains(pair.first); });
+	auto limit = AlertRule::FormatNumber(rule.Threshold) + (rule.Kind == AlertKind::LinuxProcessCpu ? L"%" : L" MB");
+	for (auto& [name, d] : distros) {
+		if (!d.Fresh)
+			continue;
+		auto& processes = d.Last.Processes;
+		switch (rule.Kind) {
+			case AlertKind::LinuxProcessStarted:
+				if (!baseline)
+					for (auto i : d.Changes.GetStarted())
+						if (AlertRule::MatchesLinux(rule.Pattern, name, processes[i].Name))
+							add(std::format(L"{} ({}) started in {}", processes[i].Name, processes[i].Pid, name), processes[i].Pid, true, name);
+				break;
+
+			case AlertKind::LinuxProcessExited:
+				if (!baseline)
+					for (auto& e : d.Changes.GetExited())
+						if (AlertRule::MatchesLinux(rule.Pattern, name, e.Name))
+							add(std::format(L"{} ({}) exited in {}", e.Name, e.Pid, name), e.Pid, false, name);
+				break;
+
+			case AlertKind::LinuxProcessCpu:
+			case AlertKind::LinuxProcessMemory:
+			{
+				bool isCpu = rule.Kind == AlertKind::LinuxProcessCpu;
+				auto& known = state.Linux[name];
+				std::map<std::pair<uint32_t, uint64_t>, AlertCondition> current;
+				for (size_t i = 0; i < processes.size(); i++) {
+					auto& p = processes[i];
+					if (!AlertRule::MatchesLinux(rule.Pattern, name, p.Name))
+						continue;
+					std::pair key{ p.Pid, p.StartTicks };
+					auto it = known.find(key);
+					auto condition = it == known.end() ? AlertCondition{} : it->second;
+					// a process's CPU needs a frame before
+					auto cpu = d.Changes.GetCpu(i);
+					if (isCpu && !cpu) {
+						if (condition.Since)
+							current[key] = condition;
+						continue;
+					}
+					double value = isCpu ? *cpu : p.ResidentBytes / 1048576.0;
+					if (condition.Update(value > rule.Threshold, tick, rule.Seconds) && !baseline) {
+						auto now = isCpu ? std::format(L"{:.0f}%", value) : FormatHelper::FormatBytes((int64_t)p.ResidentBytes);
+						add(std::format(L"{} ({}) in {}: {} above {}{} (now {})", p.Name, p.Pid, name, isCpu ? L"CPU" : L"memory",
+							limit, AlertRule::ForSeconds(rule.Seconds), now), p.Pid, true, name);
+					}
+					if (condition.Since)
+						current[key] = condition;
+				}
+				known = std::move(current);
+				break;
+			}
+		}
+	}
+}
+
 std::vector<AlertEvent> CAlerts::Evaluate(WinSys::ProcessManager<ProcessInfoEx>& pm, std::optional<double> cpu, LeakWatcher const* leaks) {
 	std::vector<AlertEvent> events;
 	bool baseline = !m_Baseline;
 	m_Baseline = true;
+	// the WSL watcher while a Linux rule is on: its frames from the next refresh (Recorders::OnRefresh updates it)
+	if (std::ranges::any_of(m_Rules, [](auto& r) { return r.Enabled && AlertRule::IsLinuxKind(r.Kind); })) {
+		if (!m_Wsl)
+			m_Wsl = WslWatch::Acquire();
+	}
+	else
+		m_Wsl.reset();
 	if (!AnyEnabled())
 		return events;
 
@@ -307,6 +377,16 @@ std::vector<AlertEvent> CAlerts::Evaluate(WinSys::ProcessManager<ProcessInfoEx>&
 				state.LeakReported = std::move(reported);
 				break;
 			}
+
+			case AlertKind::LinuxProcessStarted:
+			case AlertKind::LinuxProcessExited:
+			case AlertKind::LinuxProcessCpu:
+			case AlertKind::LinuxProcessMemory:
+				if (m_Wsl)
+					EvaluateLinux(i, [&](std::wstring text, uint32_t pid, bool running, std::wstring const& distro) {
+						pending[i].push_back({ time, std::move(text), pid, running, distro });
+						}, baseline, tick);
+				break;
 
 			case AlertKind::ServiceStarted:
 			case AlertKind::ServiceStopped:

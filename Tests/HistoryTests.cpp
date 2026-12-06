@@ -1,6 +1,8 @@
 #include "pch.h"
 #include "TestFramework.h"
 #include "HistoryRecorder.h"
+#include "WslWatch.h"
+#include <WinSys/Wsl.h>
 #include <WinSys/SecurityHelper.h>
 
 // HistoryRecorder on a live snapshot: a process of the test's own (cmd /c exit 3, started suspended so the recorder
@@ -169,4 +171,88 @@ TEST(History_LiveTracedProcess) {
 		CHECK_EQ(life->second.Name, std::wstring(L"cmd.exe"));
 		CHECK_EQ(life->second.Parent.Id, ::GetCurrentProcessId());
 	}
+}
+
+// the Linux kinds through the shared WslWatch, in the first running WSL 2 distribution: a sleep of the test's own (held
+// by a wsl.exe) gives a start line with its distribution, then, killed, an exit line; the Windows kinds off record none
+TEST(History_LiveLinuxStartAndExit) {
+	auto running = WinSys::WslDistros::GetRunning();
+	auto distros = WinSys::WslDistros::Enum();
+	std::wstring distro;
+	if (running)
+		for (auto& name : *running)
+			if (std::ranges::any_of(distros, [&](auto& d) { return d.Name == name && d.Version >= 2; })) {
+				distro = name;
+				break;
+			}
+	if (distro.empty()) {
+		printf("  no running WSL 2 distribution\n");
+		return;
+	}
+	ProcessManager pm;
+	pm.Update();
+	const uint32_t linuxKinds = (1u << (int)HistoryRecorder::Event::LinuxProcessStarted) | (1u << (int)HistoryRecorder::Event::LinuxProcessExited);
+	HistoryRecorder recorder(pm, linuxKinds);
+	// the recorder holds the shared watcher; the frame's refresh updates it before the recorder (Recorders::OnRefresh)
+	auto watch = WslWatch::Current();
+	CHECK(watch != nullptr);
+	if (!watch)
+		return;
+	auto refresh = [&] {
+		::Sleep(250);
+		pm.Update();
+		watch->Update();
+		recorder.Update(pm);
+	};
+	// the helper's first frame: the baseline
+	for (int i = 0; i < 100; i++) {
+		refresh();
+		if (auto d = watch->Find(distro); d && d->Last.ReadTime)
+			break;
+	}
+	auto d = watch->Find(distro);
+	CHECK(d && d->Last.ReadTime);
+	if (!d || !d->Last.ReadTime)
+		return;
+	auto baseline = recorder.GetEndSequence();
+
+	auto command = L"wsl.exe -d " + distro + L" -u root --exec /bin/sh -c \"echo $$; exec sleep 60\"";
+	auto pipe = ::_wpopen(command.c_str(), L"r");
+	CHECK(pipe != nullptr);
+	if (!pipe)
+		return;
+	char text[64]{};
+	uint32_t pid = ::fgets(text, sizeof(text), pipe) ? (uint32_t)atoi(text) : 0;
+	CHECK(pid != 0);
+	auto linesOf = [&](HistoryRecorder::Event kind) {
+		std::vector<HistoryRecorder::Line> found;
+		for (auto& line : recorder.GetLines())
+			if (line.Kind == kind && line.Pid == pid && line.Distro == distro)
+				found.push_back(line);
+		return found;
+	};
+	for (int i = 0; i < 40 && linesOf(HistoryRecorder::Event::LinuxProcessStarted).empty(); i++)
+		refresh();
+	auto started = linesOf(HistoryRecorder::Event::LinuxProcessStarted);
+	CHECK_EQ(started.size(), size_t(1));
+	if (!started.empty()) {
+		printf("  %ls\n", HistoryRecorder::Format(started[0]).c_str());
+		CHECK(started[0].Text.find(L" in " + distro) != std::wstring::npos);
+		// its start, before the frame that saw it
+		CHECK(started[0].Time <= HistoryRecorder::Now());
+	}
+	std::wstring error;
+	CHECK(WinSys::WslDistros::Signal(distro, pid, L"KILL", error));
+	for (int i = 0; i < 40 && linesOf(HistoryRecorder::Event::LinuxProcessExited).empty(); i++)
+		refresh();
+	auto exited = linesOf(HistoryRecorder::Event::LinuxProcessExited);
+	CHECK_EQ(exited.size(), size_t(1));
+	if (!exited.empty())
+		printf("  %ls\n", HistoryRecorder::Format(exited[0]).c_str());
+	// the Windows kinds are off: only Linux lines since the baseline
+	for (auto seq = baseline; seq < recorder.GetEndSequence(); seq++) {
+		auto& line = recorder.GetLines()[size_t(seq - recorder.GetFirstSequence())];
+		CHECK(line.Kind == HistoryRecorder::Event::LinuxProcessStarted || line.Kind == HistoryRecorder::Event::LinuxProcessExited);
+	}
+	::_pclose(pipe);
 }

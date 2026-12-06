@@ -2,6 +2,7 @@
 #include "Recorders.h"
 #include "NetworkTracking.h"
 #include "AppSettings.h"
+#include "WslWatch.h"
 
 namespace {
 	std::weak_ptr<WinSys::IpcTracker> s_Ipc;
@@ -53,6 +54,9 @@ std::shared_ptr<HistoryRecorder> Recorders::AcquireHistory(ProcessManager& pm) {
 }
 
 void Recorders::OnRefresh(ProcessManager& pm) {
+	// the Linux processes' frames, for the history, the WSL tab and Alerts
+	if (auto wsl = WslWatch::Current())
+		wsl->Update();
 	// the creation tracker's exits before the removals below
 	if (auto history = s_History.lock())
 		history->Update(pm, s_Creation.lock().get());

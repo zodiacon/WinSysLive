@@ -689,3 +689,34 @@ TEST(Palette_Search) {
 	CHECK(PaletteSearch::MatchesAll({ L"pri", L"spo" }, L"print spooler service"));
 	CHECK(!PaletteSearch::MatchesAll({ L"pri", L"xyz" }, L"print spooler service"));
 }
+
+// the Linux kinds: their stored keys, wording, unit and matching by name or distribution:name
+TEST(Alerts_LinuxRules) {
+	auto parsed = AlertRule::ParseRules(L"LinuxStarted|1|0|0|nginx\nLinuxExited|1|0|0|\nLinuxCpu|1|50|10|python*\nLinuxMemory|0|512|0|Ubuntu:node");
+	CHECK_EQ(parsed.size(), size_t(4));
+	if (parsed.size() == 4) {
+		CHECK_EQ(parsed[0].Kind, AlertKind::LinuxProcessStarted);
+		CHECK_EQ(parsed[1].Kind, AlertKind::LinuxProcessExited);
+		CHECK_EQ(parsed[2].Kind, AlertKind::LinuxProcessCpu);
+		CHECK_EQ(parsed[3].Kind, AlertKind::LinuxProcessMemory);
+		CHECK_EQ(parsed[0].Describe(), std::wstring(L"nginx starts (Linux)"));
+		CHECK_EQ(parsed[1].Describe(), std::wstring(L"Any Linux process exits (Linux)"));
+		CHECK_EQ(parsed[2].Describe(), std::wstring(L"python* (Linux): CPU above 50% for 10 seconds"));
+		CHECK_EQ(parsed[3].Describe(), std::wstring(L"Ubuntu:node (Linux): memory above 512 MB"));
+		CHECK_EQ(AlertRule::FormatRules({ parsed[3] }), std::wstring(L"LinuxMemory|0|512|0|Ubuntu:node"));
+	}
+	for (auto kind : { AlertKind::LinuxProcessStarted, AlertKind::LinuxProcessExited, AlertKind::LinuxProcessCpu, AlertKind::LinuxProcessMemory }) {
+		CHECK(AlertRule::IsLinuxKind(kind));
+		CHECK(AlertRule::HasPattern(kind));
+		CHECK(!AlertRule::IsServiceKind(kind));
+	}
+	CHECK(!AlertRule::IsLinuxKind(AlertKind::ProcessStarted));
+	CHECK(AlertRule::HasThreshold(AlertKind::LinuxProcessMemory));
+	CHECK_EQ(std::wstring(AlertRule::Unit(AlertKind::LinuxProcessMemory)), std::wstring(L"MB"));
+	CHECK_EQ(std::wstring(AlertRule::Unit(AlertKind::LinuxProcessCpu)), std::wstring(L"%"));
+	CHECK(AlertRule::MatchesLinux(L"nginx", L"Ubuntu", L"nginx"));
+	CHECK(AlertRule::MatchesLinux(L"Ubuntu:node", L"Ubuntu", L"node"));
+	CHECK(!AlertRule::MatchesLinux(L"Ubuntu:node", L"Debian", L"node"));
+	CHECK(AlertRule::MatchesLinux(L"Debian:*;py*", L"Ubuntu", L"python3"));
+	CHECK(AlertRule::MatchesLinux(L"", L"Ubuntu", L"anything"));
+}

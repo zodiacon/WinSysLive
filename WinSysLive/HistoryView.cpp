@@ -19,6 +19,8 @@ namespace {
 		RGB(200, 120, 40),	// service stopped
 		RGB(150, 110, 200),	// service paused
 		RGB(120, 120, 120),	// service installed or deleted
+		RGB(40, 170, 160),	// Linux process started
+		RGB(200, 60, 140),	// Linux process exited
 	};
 }
 
@@ -28,6 +30,7 @@ CString CHistoryView::GetTitle() const {
 
 LRESULT CHistoryView::OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/) {
 	static_assert(_countof(s_Markers) == (int)Event::_Count);
+	static_assert(ID_HISTORY_EVENT_LAST - ID_HISTORY_EVENT_FIRST + 1 == (int)Event::_Count);
 	m_hWndClient = m_Log.Create(m_hWnd, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
 	m_Log.ShowToolbar(true);
 	m_Log.ShowLineNumbers(false);
@@ -65,6 +68,12 @@ void CHistoryView::AppendNewLines() {
 		entry.level = line.Warning ? LGVL_WARNING : LGVL_INFO;
 		entry.style = BYTE((int)line.Kind + 1);
 		entry.lParam = line.Pid;
+		if (!line.Distro.empty()) {
+			auto it = std::ranges::find(m_Distros, line.Distro);
+			if (it == m_Distros.end())
+				it = m_Distros.insert(m_Distros.end(), line.Distro);
+			entry.lParam |= LPARAM(it - m_Distros.begin() + 1) << 32;
+		}
 		entries.push_back(entry);
 	}
 	m_Log.AppendLines(entries.data(), (int)entries.size());
@@ -106,11 +115,20 @@ uint32_t CHistoryView::GetLinePid(size_t line) const {
 	return (uint32_t)info.lParam;
 }
 
+std::wstring CHistoryView::GetLineDistro(size_t line) const {
+	LGVLINEINFO info;
+	if (line == LGV_NOLINE || !m_Log.GetLineInfo(line, &info))
+		return L"";
+	auto index = size_t(uint64_t(info.lParam) >> 32);
+	return index && index <= m_Distros.size() ? m_Distros[index - 1] : L"";
+}
+
 LRESULT CHistoryView::OnLogContextMenu(int /*idCtrl*/, LPNMHDR hdr, BOOL& /*bHandled*/) {
 	auto nm = reinterpret_cast<NMLGVLINE*>(hdr);
 	m_MenuLine = nm->line;
 	auto pid = GetLinePid(m_MenuLine);
-	bool running = pid && Frame()->GetProcessManager().GetProcessById(pid) != nullptr;
+	// a Linux process: the WSL tab says if it's gone
+	bool running = pid && (!GetLineDistro(m_MenuLine).empty() || Frame()->GetProcessManager().GetProcessById(pid) != nullptr);
 
 	CMenu menu, events;
 	menu.CreatePopupMenu();
@@ -133,13 +151,19 @@ LRESULT CHistoryView::OnLogContextMenu(int /*idCtrl*/, LPNMHDR hdr, BOOL& /*bHan
 
 LRESULT CHistoryView::OnLogActivate(int /*idCtrl*/, LPNMHDR hdr, BOOL& /*bHandled*/) {
 	auto nm = reinterpret_cast<NMLGVLINE*>(hdr);
-	if (auto pid = GetLinePid(nm->line); pid && Frame()->GetProcessManager().GetProcessById(pid))
+	auto pid = GetLinePid(nm->line);
+	if (auto distro = GetLineDistro(nm->line); pid && !distro.empty())
+		Frame()->GoToLinuxProcess(distro, pid);
+	else if (pid && Frame()->GetProcessManager().GetProcessById(pid))
 		Frame()->GoToProcess(pid);
 	return 0;
 }
 
 LRESULT CHistoryView::OnGoToProcess(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
-	if (auto pid = GetLinePid(m_MenuLine))
+	auto pid = GetLinePid(m_MenuLine);
+	if (auto distro = GetLineDistro(m_MenuLine); pid && !distro.empty())
+		Frame()->GoToLinuxProcess(distro, pid);
+	else if (pid)
 		Frame()->GoToProcess(pid);
 	return 0;
 }

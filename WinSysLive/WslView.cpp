@@ -53,8 +53,6 @@ namespace {
 		{ L"Dirty", L"Dirty", 90, LVCFMT_RIGHT, false },
 	};
 
-	const auto PollInterval = std::chrono::seconds(5);
-
 	// the toolbar right of the filter box
 	const ToolBarButtonInfo s_BarButtons[] = {
 		{ ID_WSL_SHOWTHREADS, IDI_THREADS, BTNS_CHECK | BTNS_AUTOSIZE, L"Show Threads" },
@@ -114,29 +112,30 @@ LRESULT CWslView::OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, 
 	}
 	m_Bar.CheckButton(ID_WSL_SHOWTHREADS, m_ShowThreads);
 
-	// which distributions run: wsl.exe takes about 0.1 s, so on a thread, every few seconds
-	m_Poller = std::jthread([this, hWnd = m_hWnd](std::stop_token stop) {
-		while (!stop.stop_requested()) {
-			auto state = std::make_unique<RunningState>();
-			state->Distros = WslDistros::Enum();
-			state->Running = WslDistros::GetRunning();
-			if (stop.stop_requested())
-				break;
-			if (::PostMessage(hWnd, WM_WSL_RUNNING, 0, reinterpret_cast<LPARAM>(state.get())))
-				state.release();
-			std::unique_lock lock(m_PollLock);
-			m_PollWake.wait_for(lock, stop, PollInterval, [this] { return std::exchange(m_PollNow, false); });
+	// the distributions and their helpers: the watcher's (History and Alerts may run it already: its last frames now)
+	m_Watch = WslWatch::Acquire();
+	m_Watch->AddListener(m_hWnd, WM_WSL_RUNNING);
+	m_Watch->SetRequester([this](std::wstring const& distro) { return WantsFor(distro); });
+	m_Watch->ApplyPoll();
+	SyncWatch();
+	for (auto& [name, monitor] : m_Monitors)
+		if (auto d = m_Watch->Find(name); d && d->Last.ReadTime) {
+			monitor.System = d->System;
+			monitor.Last = d->Last;
+			SyncProcesses(name, monitor);
 		}
-		});
+	m_Tree.BeginUpdate();
+	ArrangeTree();
+	m_Tree.EndUpdate();
 	return 0;
 }
 
 LRESULT CWslView::OnDestroy(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& bHandled) {
 	SaveColumns();
 	SaveLayout();
-	m_Poller.request_stop();
-	m_Poller.join();
-	// an answer posted before the thread stopped
+	m_Watch->RemoveListener(m_hWnd);
+	m_Watch->SetRequester(nullptr);
+	// an action's answer posted before the view went
 	MSG msg;
 	static_assert(WM_WSL_ACTION == WM_WSL_RUNNING + 1);
 	while (::PeekMessage(&msg, m_hWnd, WM_WSL_RUNNING, WM_WSL_ACTION, PM_REMOVE)) {
@@ -148,11 +147,10 @@ LRESULT CWslView::OnDestroy(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/,
 		}
 		if (msg.message == WM_WSL_ACTION)
 			delete reinterpret_cast<ActionResult*>(msg.lParam);
-		else
-			delete reinterpret_cast<RunningState*>(msg.lParam);
 	}
-	// the helpers' inputs close: they end, and their distributions may idle out
+	// the watcher goes with its last owner (its helpers end, and their distributions may idle out)
 	m_Monitors.clear();
+	m_Watch.reset();
 	bHandled = FALSE;
 	return 0;
 }
@@ -272,9 +270,8 @@ LRESULT CWslView::OnShowThreads(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndC
 	settings.Save();
 	if (m_ShowThreads) {
 		// a frame with them now, rather than after the request already made
-		for (auto& [name, monitor] : m_Monitors)
-			if (monitor.Helper->IsRunning() && monitor.Helper->GetSystem())
-				Request(name, monitor);
+		for (auto& [name, d] : m_Watch->GetDistros())
+			m_Watch->Request(name, d);
 	}
 	else {
 		m_Tree.BeginUpdate();
@@ -401,17 +398,19 @@ void CWslView::RequestDetails() {
 	auto& target = m_Pane.GetProcess();
 	if (!m_LowerPane || !target)
 		return;
-	if (auto it = m_Monitors.find(target->Distro); it != m_Monitors.end() && it->second.Helper->IsRunning() && it->second.Helper->GetSystem())
-		Request(it->first, it->second);
+	if (auto d = m_Watch->Find(target->Distro))
+		m_Watch->Request(target->Distro, *d);
 }
 
-void CWslView::Request(std::wstring const& distro, Monitor& monitor) {
-	auto& target = m_Pane.GetProcess();
-	auto rollup = WantsRollup();
-	if (m_LowerPane && target && target->Distro == distro)
-		monitor.Helper->Request(m_ShowThreads, target->Pid, m_Pane.GetWantedKinds(), rollup);
-	else
-		monitor.Helper->Request(m_ShowThreads, 0, WslDetailKind::None, rollup);
+WslWatch::Wants CWslView::WantsFor(std::wstring const& distro) const {
+	WslWatch::Wants wants;
+	wants.Threads = m_ShowThreads;
+	wants.Rollup = WantsRollup();
+	if (auto& target = m_Pane.GetProcess(); m_LowerPane && target && target->Distro == distro) {
+		wants.Pid = target->Pid;
+		wants.Kinds = m_Pane.GetWantedKinds();
+	}
+	return wants;
 }
 
 bool CWslView::WantsRollup() const {
@@ -433,42 +432,9 @@ void CWslView::OnThemeChanged(bool dark) {
 	m_Tree.Invalidate();
 }
 
-LRESULT CWslView::OnRunning(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& /*bHandled*/) {
-	std::unique_ptr<RunningState> state(reinterpret_cast<RunningState*>(lParam));
-	m_Running = state->Running;
-	SyncDistros(*state);
-
-	// a helper for each running WSL 2 distribution (WSL 1's processes are Windows processes)
-	std::unordered_set<std::wstring> running;
-	if (m_Running)
-		for (auto& name : *m_Running)
-			if (auto it = m_Distros.find(name); it != m_Distros.end() && it->second.Info.Version >= 2)
-				running.insert(name);
-	for (auto it = m_Monitors.begin(); it != m_Monitors.end(); ) {
-		if (running.contains(it->first) && it->second.Helper->IsRunning()) {
-			++it;
-			continue;
-		}
-		// stopped: its processes and threads are gone
-		for (auto rows : { &m_Processes, &m_Threads })
-			for (auto& [key, row] : *rows)
-				if (row.Distro == it->first && !row.Exited) {
-					row.Exited = true;
-					row.ExitTicks = Highlight::ExitedTicks();
-				}
-		it = m_Monitors.erase(it);
-	}
-	for (auto& name : running) {
-		if (m_Monitors.contains(name))
-			continue;
-		auto helper = std::make_unique<WslProcessMonitor>();
-		// as root: the lower pane reads any process's details (the default user's helper only its own processes')
-		if (helper->Start(name, true))
-			m_Monitors[name].Helper = std::move(helper);
-	}
-	for (auto& [name, row] : m_Distros)
-		row.Running = running.contains(name);
-
+LRESULT CWslView::OnRunning(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/) {
+	m_Watch->ApplyPoll();
+	SyncWatch();
 	m_Tree.BeginUpdate();
 	ArrangeTree();
 	if (m_SortColumn >= 0)
@@ -478,7 +444,42 @@ LRESULT CWslView::OnRunning(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOO
 	return 0;
 }
 
-void CWslView::SyncDistros(RunningState const& state) {
+void CWslView::SyncWatch() {
+	auto& poll = m_Watch->GetPoll();
+	if (!poll)
+		return;
+	m_Running = poll->Running;
+	SyncDistros(*poll);
+	// a monitor for each of the watcher's helpers (WSL 2's running distributions)
+	auto& distros = m_Watch->GetDistros();
+	for (auto it = m_Monitors.begin(); it != m_Monitors.end(); ) {
+		auto d = distros.find(it->first);
+		if (d != distros.end() && d->second.Helper.get() == it->second.Helper) {
+			++it;
+			continue;
+		}
+		// stopped (or its helper started again): its processes and threads are gone
+		for (auto rows : { &m_Processes, &m_Threads })
+			for (auto& [key, row] : *rows)
+				if (row.Distro == it->first && !row.Exited) {
+					row.Exited = true;
+					row.ExitTicks = Highlight::ExitedTicks();
+				}
+		it = m_Monitors.erase(it);
+	}
+	for (auto& [name, d] : distros)
+		m_Monitors.try_emplace(name).first->second.Helper = d.Helper.get();
+	// WSL 1's processes are Windows processes
+	std::unordered_set<std::wstring> running;
+	if (m_Running)
+		for (auto& name : *m_Running)
+			if (auto it = m_Distros.find(name); it != m_Distros.end() && it->second.Info.Version >= 2)
+				running.insert(name);
+	for (auto& [name, row] : m_Distros)
+		row.Running = running.contains(name);
+}
+
+void CWslView::SyncDistros(WslWatch::Poll const& state) {
 	// the installed ones; a distribution that's gone takes its rows with it
 	for (auto it = m_Distros.begin(); it != m_Distros.end(); ) {
 		auto name = it->first;
@@ -533,20 +534,19 @@ void CWslView::OnRefresh(bool /*active*/) {
 			}
 			++it;
 		}
-	// each helper's frame (from the previous refresh's request), and the next request
+	// the watcher took each helper's frame before the views refresh, and asked for the next (WantsFor)
+	SyncWatch();
 	for (auto& [name, monitor] : m_Monitors) {
-		if (!monitor.Helper->IsRunning())
-			continue;	// the next poll drops it
-		if (auto frame = monitor.Helper->TakeFrame()) {
-			monitor.Last = std::move(*frame);
-			SyncProcesses(name, monitor);
-			// the selected process's details, if the frame has them
-			if (m_LowerPane)
-				if (auto& target = m_Pane.GetProcess(); target && target->Distro == name)
-					m_Pane.Update(monitor.Last, monitor.System);
-		}
-		if (monitor.Helper->GetSystem())
-			Request(name, monitor);
+		auto d = m_Watch->Find(name);
+		if (!d || !d->Fresh)
+			continue;
+		monitor.System = d->System;
+		monitor.Last = d->Last;
+		SyncProcesses(name, monitor);
+		// the selected process's details, if the frame has them
+		if (m_LowerPane)
+			if (auto& target = m_Pane.GetProcess(); target && target->Distro == name)
+				m_Pane.Update(monitor.Last, monitor.System);
 	}
 	// a stopped distribution's history goes on, with gaps
 	for (auto& [name, history] : m_History)
@@ -578,8 +578,6 @@ void CWslView::OnRefresh(bool /*active*/) {
 }
 
 void CWslView::SyncProcesses(std::wstring const& distro, Monitor& monitor) {
-	if (auto system = monitor.Helper->GetSystem())
-		monitor.System = *system;
 	auto& frame = monitor.Last;
 	// CPU: the share of all of the VM's processors' ticks since the last frame
 	uint64_t totalDelta = monitor.PrevTotalTicks && frame.CpuTotalTicks > monitor.PrevTotalTicks ? frame.CpuTotalTicks - monitor.PrevTotalTicks : 0;
@@ -1140,11 +1138,7 @@ LRESULT CWslView::OnActionDone(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, 
 }
 
 void CWslView::PollNow() {
-	{
-		std::lock_guard lock(m_PollLock);
-		m_PollNow = true;
-	}
-	m_PollWake.notify_all();
+	m_Watch->PollNow();
 }
 
 void CWslView::ShowContextMenu(Row const& row, POINT pt) {

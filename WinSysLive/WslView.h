@@ -11,17 +11,17 @@
 #include "WslLowerPane.h"
 #include "WslDistroSheet.h"
 #include <CustomSplitterWindow.h>
-#include <thread>
-#include <mutex>
-#include <condition_variable>
+#include "WslWatch.h"
 
 //
 // The WSL tab: the installed WSL distributions (WinSys WslDistros: docker-desktop's too) and, under each running WSL 2
-// one, its Linux processes as a tree by parent (or flat under it: Process Tree, Ctrl+T, the WslTreeMode setting), read by a helper the tab runs in the distribution (WinSys
-// WslProcessMonitor: one wsl.exe each, asked for a frame on every refresh, the previous request's frame taken). Which
-// distributions run is asked on a thread of the view's own every few seconds (wsl.exe --list --running, which never
-// starts one); a helper starts for each running one and stops when the distribution does or the tab closes (it keeps
-// the distribution running meanwhile, as any process in it does). WSL 1 distributions' processes are Windows pico
+// one, its Linux processes as a tree by parent (or flat under it: Process Tree, Ctrl+T, the WslTreeMode setting), read by a helper in the distribution (WinSys
+// WslProcessMonitor: one wsl.exe each, asked for a frame on every refresh, the previous request's frame taken), the
+// shared WslWatch's, which History and Alerts may hold too (it asks which distributions run every few seconds, and
+// tells the tab, WM_WSL_RUNNING; a helper starts for each running one and stops when the distribution does or the
+// watcher's last owner goes, keeping the distribution running meanwhile, as any process in it does; the tab says what
+// the frames should have besides the processes: WantsFor). Opened while the watcher runs, the tab starts from its last
+// frames. WSL 1 distributions' processes are Windows pico
 // processes, in the Processes tab. CPU is a share of all of the VM's processors; memory is the resident set. New
 // processes are green and exited ones red for a while. Show Threads (the toolbar's, the WslShowThreads setting) has the
 // helper read every thread's stat too, and puts a process's threads under it, before its child processes (a thread's
@@ -72,7 +72,7 @@ public:
 	// the toolbar's band takes the rest of the row (the rebar gives a row's extra width to its first band, the filter's)
 	void UpdateLayout(BOOL resizeBars = TRUE);
 
-	static constexpr UINT WM_WSL_RUNNING = WM_APP + 0x1E3;	// lParam: a new RunningState, the receiver's to delete
+	static constexpr UINT WM_WSL_RUNNING = WM_APP + 0x1E3;	// the watcher's poll answered (WslWatch::AddListener)
 	static constexpr UINT WM_WSL_ACTION = WM_APP + 0x1E4;	// lParam: a new ActionResult, the receiver's to delete
 
 	BEGIN_MSG_MAP(CWslView)
@@ -111,11 +111,6 @@ public:
 //	LRESULT MessageHandler(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/)
 //	LRESULT CommandHandler(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/)
 //	LRESULT NotifyHandler(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/)
-
-	struct RunningState {
-		std::vector<WinSys::WslDistro> Distros;
-		std::optional<std::vector<std::wstring>> Running;	// nothing: wsl.exe didn't run
-	};
 
 private:
 	enum class Column {
@@ -168,9 +163,9 @@ private:
 		bool Exited{ false };
 	};
 
-	// a running distribution's helper and what the CPU rates need
+	// a running distribution (its helper the watcher's) and what the CPU rates need
 	struct Monitor {
-		std::unique_ptr<WinSys::WslProcessMonitor> Helper;
+		WinSys::WslProcessMonitor const* Helper{ nullptr };	// the watcher's, to tell a helper started again
 		uint64_t PrevTotalTicks{ 0 };
 		bool Loaded{ false };	// a frame came: later processes are new
 		bool ThreadsLoaded{ false };	// a frame with threads came: later threads are new
@@ -213,8 +208,11 @@ private:
 	void UpdateDetails();
 	// asks the target's helper for a frame with the pane's details now (a new target or page), not at the next refresh
 	void RequestDetails();
-	// the helper's request for a refresh: the threads if shown, and the pane's details if its target is the helper's
-	void Request(std::wstring const& distro, Monitor& monitor);
+	// what the distribution's next frame should have (the watcher's requester): the threads if shown, the pane's details
+	// if its target is there, smaps_rollup if a column wants it
+	[[nodiscard]] WslWatch::Wants WantsFor(std::wstring const& distro) const;
+	// the distributions and the monitors from the watcher's last poll and helpers (a helper started again: its rows exited)
+	void SyncWatch();
 	// a column from smaps_rollup is shown (PSS, USS, Dirty): the helpers read every process's then, else not (it walks
 	// each process's page tables: 26 ms for Ubuntu's 60 processes here)
 	[[nodiscard]] bool WantsRollup() const;
@@ -229,7 +227,7 @@ private:
 	void RemoveThreads();
 
 	// the distribution rows from the installed ones (a stopped one stays, with no processes)
-	void SyncDistros(RunningState const& state);
+	void SyncDistros(WslWatch::Poll const& state);
 	// a running distribution's frame into its rows; its helper asked for the next
 	void SyncProcesses(std::wstring const& distro, Monitor& monitor);
 	// the rows to show and where, then the tree to match: rows whose place changed go (with their subtrees) and come
@@ -287,16 +285,12 @@ private:
 	bool m_TreeMode{ true };	// processes under their parents; else flat, under their distributions
 	CToolBarCtrl m_Bar;	// right of the filter: Show Threads
 	CBarFont m_BarFont;
-	std::unordered_map<std::wstring, Monitor> m_Monitors;	// by distribution
+	std::shared_ptr<WslWatch> m_Watch;
+	std::unordered_map<std::wstring, Monitor> m_Monitors;	// by distribution: those the watcher has a helper in
 	std::optional<std::vector<std::wstring>> m_Running;	// the last answer; nothing: wsl.exe didn't run
 	std::vector<Column> m_Columns;
 	int m_MenuColumn{ -1 };
 	int m_SortColumn{ -1 };
 	bool m_SortAscending{ true };
 	bool m_Active{ false };
-	// asks which distributions run, every few seconds, until the view goes
-	std::jthread m_Poller;
-	std::mutex m_PollLock;
-	std::condition_variable_any m_PollWake;
-	bool m_PollNow{ false };	// under m_PollLock: wakes the poller before its interval
 };

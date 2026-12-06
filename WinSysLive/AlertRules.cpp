@@ -28,6 +28,10 @@ namespace {
 		{ L"AuditFailure", L"A Security audit failure is logged", true, false, L"" },
 		{ L"ProcessTampered", L"A process is tampered with (image or parent)", true, false, L"" },
 		{ L"ProcessLeaks", L"A process leaks (with Options > Leak Watch on)", true, false, L"" },
+		{ L"LinuxStarted", L"A Linux process starts (WSL 2)", true, false, L"" },
+		{ L"LinuxExited", L"A Linux process exits (WSL 2)", true, false, L"" },
+		{ L"LinuxCpu", L"A Linux process's CPU usage is above (WSL 2)", true, true, L"%" },
+		{ L"LinuxMemory", L"A Linux process's memory (resident) is above (WSL 2)", true, true, L"MB" },
 	};
 
 	const uint64_t AuditFailureKeyword = 0x10000000000000;
@@ -70,6 +74,15 @@ PCWSTR AlertRule::Unit(AlertKind kind) {
 
 bool AlertRule::IsServiceKind(AlertKind kind) {
 	return kind == AlertKind::ServiceStarted || kind == AlertKind::ServiceStopped || kind == AlertKind::ServiceFailed;
+}
+
+bool AlertRule::IsLinuxKind(AlertKind kind) {
+	return kind == AlertKind::LinuxProcessStarted || kind == AlertKind::LinuxProcessExited
+		|| kind == AlertKind::LinuxProcessCpu || kind == AlertKind::LinuxProcessMemory;
+}
+
+bool AlertRule::MatchesLinux(std::wstring const& pattern, std::wstring const& distro, std::wstring const& name) {
+	return Matches(pattern, name) || Matches(pattern, distro + L":" + name);
 }
 
 bool AlertRule::IsEventKind(AlertKind kind) {
@@ -138,8 +151,9 @@ std::wstring AlertRule::Describe() const {
 }
 
 std::wstring AlertRule::DescribeCondition() const {
-	auto who = !Pattern.empty() ? Pattern : IsServiceKind(Kind) ? std::wstring(L"Any service") : std::wstring(L"Any process");
-	auto limit = FormatNumber(Threshold) + (Kind == AlertKind::ProcessPrivateBytes ? L" MB" : L"%");
+	auto who = !Pattern.empty() ? Pattern : IsServiceKind(Kind) ? std::wstring(L"Any service")
+		: IsLinuxKind(Kind) ? std::wstring(L"Any Linux process") : std::wstring(L"Any process");
+	auto limit = FormatNumber(Threshold) + (Unit(Kind) == std::wstring_view(L"MB") ? L" MB" : L"%");
 	switch (Kind) {
 		case AlertKind::ProcessStarted: return who + L" starts";
 		case AlertKind::ProcessExited: return who + L" exits";
@@ -159,6 +173,10 @@ std::wstring AlertRule::DescribeCondition() const {
 				+ (Pattern.empty() ? L"" : L" from " + Pattern);
 		case AlertKind::ProcessTampered: return who + L" is tampered with";
 		case AlertKind::ProcessLeaks: return who + L" leaks (handles, memory, GDI or USER objects)";
+		case AlertKind::LinuxProcessStarted: return who + L" starts (Linux)";
+		case AlertKind::LinuxProcessExited: return who + L" exits (Linux)";
+		case AlertKind::LinuxProcessCpu: return who + L" (Linux): CPU above " + limit + ForSeconds(Seconds);
+		case AlertKind::LinuxProcessMemory: return who + L" (Linux): memory above " + limit + ForSeconds(Seconds);
 	}
 	return L"";
 }

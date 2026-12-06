@@ -9,10 +9,13 @@
 #include <WinSys/ProcessCreation.h>
 #include <unordered_set>
 #include <deque>
+#include <map>
+#include <functional>
 #include <mutex>
 #include <WinSys/EventLog.h>
 
 class LeakWatcher;
+class WslWatch;
 
 //
 // Alerts (Options > Alerts..., CAlertsDlg): rules evaluated after every snapshot update (CMainFrame::Refresh), which
@@ -20,7 +23,10 @@ class LeakWatcher;
 // PathMatchSpec (wildcards, several patterns separated by ';'; empty: any process). Threshold rules fire once the value
 // has been above the threshold for the given seconds (0: at once), then not again until it's back under it; for process
 // rules that's per process. Nothing fires on the first update: what's running then is the baseline. The rules, their
-// setting's text and the conditions are in AlertRules.h.
+// setting's text and the conditions are in AlertRules.h. The Linux rules take the WSL 2 distributions' processes from
+// the shared WslWatch, held while one of them is on (its helpers keep the running distributions running), each frame's
+// started and exited processes, CPU (the share of the VM's processors) and resident memory; a distribution's processes
+// when its helper starts are the baseline.
 //
 // how often a rule fired since the app started: its matches, and the alerts they became (fewer when grouped or held
 // back in its quiet period)
@@ -33,6 +39,7 @@ struct AlertEvent {
 	std::wstring Text;
 	uint32_t Pid{ 0 };	// a process alert's (an exited process's too, for the text)
 	bool Running{ false };	// the process is still running (Go to Process makes sense)
+	std::wstring Distro;	// a Linux process's alert: Pid is its PID there (Go to Process is the WSL tab's)
 };
 
 // The event rules are fed by an event log watcher of its own (the rules' queries, AlertRule::EventQuery, on System,
@@ -72,6 +79,8 @@ private:
 		std::unordered_set<WinSys::ProcessOrThreadKey> ImageReported, ParentReported;
 		// ProcessLeaks: the counters reported of each process (bits by LeakCounter), each once while it runs
 		std::unordered_map<WinSys::ProcessOrThreadKey, unsigned> LeakReported;
+		// the Linux threshold rules': by distribution, then PID and start (clock ticks)
+		std::unordered_map<std::wstring, std::map<std::pair<uint32_t, uint64_t>, AlertCondition>> Linux;
 	};
 	// while a ProcessTampered rule is on: the images checked (once a process is two seconds old: a hollowing is done
 	// while it's suspended) and who created each process (elevated only)
@@ -79,6 +88,9 @@ private:
 	IntegrityChecker m_Integrity;
 	std::shared_ptr<WinSys::ProcessCreationTracker> m_Creations;
 	bool m_CreationsTried{ false };
+	// held while a Linux rule is on
+	std::shared_ptr<WslWatch> m_Wsl;
+	void EvaluateLinux(size_t index, std::function<void(std::wstring, uint32_t, bool, std::wstring const&)> const& add, bool baseline, uint64_t tick);
 
 	// a service as last seen: its state (not a pending one) and process
 	struct KnownService {

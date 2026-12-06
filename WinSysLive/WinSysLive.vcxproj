@@ -423,6 +423,7 @@
     <ClCompile Include="ProcessHistory.cpp" />
     <ClCompile Include="Recorders.cpp" />
     <ClCompile Include="HistoryRecorder.cpp" />
+    <ClCompile Include="WslWatch.cpp" />
     <ClCompile Include="TimelineModel.cpp" />
     <ClCompile Include="ProcessPages.cpp" />
     <ClCompile Include="MemoryPage.cpp" />
@@ -589,6 +590,8 @@
     <ClInclude Include="WslFindDlg.h" />
     <ClInclude Include="WslPortsDlg.h" />
     <ClInclude Include="WslDistroHistory.h" />
+    <ClInclude Include="WslWatch.h" />
+    <ClInclude Include="WslChanges.h" />
     <ClInclude Include="WslReniceDlg.h" />
     <ClInclude Include="WslEnvironmentPage.h" />
     <ClInclude Include="WslLimitsPage.h" />

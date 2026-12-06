@@ -11,14 +11,17 @@
 //
 enum class AlertKind {
 	ProcessStarted, ProcessExited, SystemCpu, CommitCharge, PhysicalMemory, ProcessCpu, ProcessPrivateBytes,
-	ServiceStarted, ServiceStopped, ServiceFailed, EventLogged, AuditFailure, ProcessTampered, ProcessLeaks, _Count
+	ServiceStarted, ServiceStopped, ServiceFailed, EventLogged, AuditFailure, ProcessTampered, ProcessLeaks,
+	LinuxProcessStarted, LinuxProcessExited, LinuxProcessCpu, LinuxProcessMemory, _Count
 };
 
 struct AlertRule {
 	AlertKind Kind{ AlertKind::ProcessStarted };
 	bool Enabled{ true };
-	std::wstring Pattern;	// image names (process kinds), service names (service kinds), the event's source (event kinds)
-	double Threshold{ 0 };	// percent; MB for private bytes
+	// image names (process kinds), service names (service kinds), the event's source (event kinds), Linux process names
+	// (the Linux kinds: a name, or the distribution's and the name, "Ubuntu:nginx")
+	std::wstring Pattern;
+	double Threshold{ 0 };	// percent; MB for private bytes and a Linux process's memory (resident)
 	int Seconds{ 0 };		// how long the value must stay above the threshold
 	std::wstring Log;		// the event kinds': System, Application or Security (empty: any of them); AuditFailure's is Security
 	uint32_t EventId{ 0 };	// the event kinds': 0 for any
@@ -34,6 +37,7 @@ struct AlertRule {
 	static bool IsServiceKind(AlertKind kind);	// the pattern matches service names (or display names)
 	static bool HasThreshold(AlertKind kind);
 	static PCWSTR Unit(AlertKind kind);	// the threshold's: "%" or "MB"
+	static bool IsLinuxKind(AlertKind kind);	// the WSL 2 distributions' processes (WslWatch's)
 	static bool IsEventKind(AlertKind kind);
 	// the logs event rules watch
 	static std::vector<std::wstring> const& EventLogs();
@@ -47,6 +51,8 @@ struct AlertRule {
 
 	// a name matches a pattern of PathMatchSpec's (wildcards, ';'-separated patterns); an empty pattern matches anything
 	static bool Matches(std::wstring const& pattern, std::wstring const& name);
+	// a Linux process's name matches, or "<distribution>:<name>" does
+	static bool MatchesLinux(std::wstring const& pattern, std::wstring const& distro, std::wstring const& name);
 	// a threshold as shown: whole numbers without decimals, else one
 	static std::wstring FormatNumber(double value);
 	// " for 10 seconds", " for a second", empty for 0

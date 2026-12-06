@@ -651,8 +651,6 @@
 #define ID_HISTORY_GOTOPROCESS          32945
 #define ID_HISTORY_SELECTALL            32946
 #define ID_HISTORY_CLEAR                32947
-#define ID_HISTORY_EVENT_FIRST          32948
-#define ID_HISTORY_EVENT_LAST           32953
 #define ID_OPTIONS_RUNATSTARTUP         32954
 #define ID_OPTIONS_CHECKUPDATES         32955
 #define ID_OPTIONS_EXPORTSETTINGS       32956
@@ -928,6 +926,8 @@
 #define ID_WSL_FINDFILES                33092
 #define ID_WSL_PORTS                    33093
 #define ID_PROCESS_GOTOWSL              33094
+#define ID_HISTORY_EVENT_FIRST          33095
+#define ID_HISTORY_EVENT_LAST           33102
 #define ID_MODULE_TOTALPE               33015
 #define IDD_PEFILE                      340
 #define ID_MODULE_IMAGE                 33016
@@ -1055,7 +1055,7 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        373
-#define _APS_NEXT_COMMAND_VALUE         33095
+#define _APS_NEXT_COMMAND_VALUE         33103
 #define _APS_NEXT_CONTROL_VALUE         1684
 #define _APS_NEXT_SYMED_VALUE           101
 #endif

@@ -159,6 +159,9 @@
     <ClCompile Include="..\WinSysLive\HistoryRecorder.cpp">
       <Filter>App Sources</Filter>
     </ClCompile>
+    <ClCompile Include="..\WinSysLive\WslWatch.cpp">
+      <Filter>App Sources</Filter>
+    </ClCompile>
     <ClCompile Include="..\WinSysLive\ProcessInfoEx.cpp">
       <Filter>App Sources</Filter>
     </ClCompile>

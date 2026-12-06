@@ -18,8 +18,9 @@ class CAlertsDlg :
 public:
 	enum { IDD = IDD_ALERTS };
 
-	// changed: after the rules change (the frame shows or hides the alert icon); goToProcess: selects a process
-	CAlertsDlg(CAlerts& alerts, std::function<void()> changed, std::function<void(uint32_t)> goToProcess)
+	// changed: after the rules change (the frame shows or hides the alert icon); goToProcess: selects a process (a Linux
+	// process's in its distribution, else empty)
+	CAlertsDlg(CAlerts& alerts, std::function<void()> changed, std::function<void(uint32_t, std::wstring const&)> goToProcess)
 		: m_Alerts(alerts), m_Changed(std::move(changed)), m_GoToProcess(std::move(goToProcess)) {}
 
 	BEGIN_DLGRESIZE_MAP(CAlertsDlg)
@@ -70,7 +71,7 @@ private:
 
 	CAlerts& m_Alerts;
 	std::function<void()> m_Changed;
-	std::function<void(uint32_t)> m_GoToProcess;
+	std::function<void(uint32_t, std::wstring const&)> m_GoToProcess;
 	std::vector<AlertRule> m_Rules;
 	CListViewCtrl m_RuleList, m_RecentList;
 	bool m_Filling{ false };	// check box changes while the list is filled aren't the user's

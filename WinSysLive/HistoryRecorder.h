@@ -8,6 +8,8 @@
 #include <unordered_set>
 #include <deque>
 
+class WslWatch;
+
 //
 // What the History tab shows, recorded apart from it so it can record from the app's start (Options > Record from
 // Startup) as well as while the tab is open: processes started and exited (from the frame's snapshot: a start at the
@@ -19,14 +21,22 @@
 // snapshot and before the views (Recorders::OnRefresh); the view reads the lines it hasn't shown by sequence number.
 // At most LineLimit lines are kept, the oldest dropped. UI thread only.
 //
+// The Linux kinds (off by default) record the WSL 2 distributions' processes started and exited, from the shared
+// WslWatch's frames (held while one of them is on: its helpers keep the running distributions running): a start at its
+// time, with its parent, user and command line, an exit when a frame finds it gone, with how long it ran (Linux leaves
+// no exit code to read). A distribution's processes when its helper starts are the baseline, unless it was seen
+// stopped before; its processes don't exit when it stops.
+//
 // The Timeline tab's data is kept too, whatever kinds are on: each process's lifetime (ProcessLife), those running when
 // recording started with their real creation times, until LifeLimit, past which the processes that exited first go.
 //
 class HistoryRecorder {
 public:
-	// the kinds of events, each a bit of the HistoryEvents setting (and a menu command, ID_HISTORY_EVENT_FIRST + kind)
+	// the kinds of events, each a bit of the HistoryEvents setting (and a menu command, ID_HISTORY_EVENT_FIRST + kind, up
+	// to ID_HISTORY_EVENT_LAST)
 	enum class Event {
 		ProcessStarted, ProcessExited, ServiceStarted, ServiceStopped, ServicePaused, ServiceInstalled,
+		LinuxProcessStarted, LinuxProcessExited,
 		_Count
 	};
 
@@ -37,6 +47,7 @@ public:
 		uint32_t Pid;	// 0: none
 		std::wstring Text;
 		PCWSTR Label;	// "Process started", "Service deleted"...
+		std::wstring Distro;	// a Linux process's: Pid is its PID there
 	};
 
 	static constexpr size_t LineLimit = 100000;
@@ -56,6 +67,7 @@ public:
 
 	// takes the baseline from the snapshot as it is now
 	HistoryRecorder(ProcessManager& pm, uint32_t events);
+	~HistoryRecorder();
 
 	// the snapshot's changes since the last update (and the services', if a service kind is on); with the process
 	// creation tracker (running when elevated, for the Processes tab's Tampered color, the Timeline tab or Record from
@@ -107,6 +119,10 @@ private:
 	void TakeServices();
 	void CollectProcesses(ProcessManager& pm, std::vector<Line>& lines);
 	void CollectServices(std::vector<Line>& lines);
+	// the WSL watcher's fresh frames' started and exited processes
+	void CollectLinux(std::vector<Line>& lines);
+	// the watcher held while a Linux kind is on
+	void HoldWsl();
 	// a new lifetime from the snapshot's process (the parent looked up there, by ID and an earlier creation)
 	void AddLife(ProcessManager& pm, ProcessInfoEx& p, bool baseline);
 	// past LifeLimit: the processes that exited first go
@@ -125,4 +141,5 @@ private:
 	std::unordered_map<WinSys::ProcessOrThreadKey, std::unique_ptr<WinSys::Process>> m_Processes;
 	std::unordered_map<std::wstring, KnownService> m_Services;	// by name
 	std::unordered_map<WinSys::ProcessOrThreadKey, ProcessLife> m_Lives;
+	std::shared_ptr<WslWatch> m_Wsl;
 };

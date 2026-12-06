@@ -65,6 +65,8 @@ private:
 	// the recorder's lines not shown yet
 	void AppendNewLines();
 	uint32_t GetLinePid(size_t line) const;
+	// a Linux process's line's distribution; empty for a Windows one's
+	std::wstring GetLineDistro(size_t line) const;
 	void UpdateStatus();
 
 	CLogViewCtrl m_Log;
@@ -72,4 +74,6 @@ private:
 	uint64_t m_Shown{ 0 };	// the recorder's sequence number after the last line shown
 	bool m_Active{ false };
 	size_t m_MenuLine{ LGV_NOLINE };	// the line the context menu was opened on
+	// the Linux lines' distributions: a line's data is its PID, with the distribution's index here plus one above 32 bits
+	std::vector<std::wstring> m_Distros;
 };

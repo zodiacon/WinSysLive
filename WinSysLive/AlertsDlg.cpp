@@ -128,8 +128,9 @@ LRESULT CAlertsDlg::OnRecentDoubleClick(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& 
 	if (index >= recent.size() || !recent[index].Running || !recent[index].Pid || !m_GoToProcess)
 		return 0;
 	auto pid = recent[index].Pid;
+	auto distro = recent[index].Distro;
 	EndDialog(IDOK);
-	m_GoToProcess(pid);
+	m_GoToProcess(pid, distro);
 	return 0;
 }
 
@@ -213,12 +214,14 @@ void CAlertRuleDlg::UpdateFields() {
 	for (int id : { IDC_AR_THRESHOLD, IDC_AR_THRESHOLD_LABEL, IDC_AR_UNIT, IDC_AR_SECONDS, IDC_AR_SECONDS_LABEL })
 		GetDlgItem(id).EnableWindow(threshold);
 	SetDlgItemText(IDC_AR_UNIT, AlertRule::Unit(kind));
-	// image names for the process rules, service names (or display names) for the service rules, sources for the event rules
-	bool service = AlertRule::IsServiceKind(kind), event = AlertRule::IsEventKind(kind);
-	SetDlgItemText(IDC_AR_PATTERN_LABEL, event ? L"&Source:" : service ? L"&Services:" : L"&Image names:");
+	// image names for the process rules, service names (or display names) for the service rules, sources for the event
+	// rules, process names (or distribution:name) for the Linux rules
+	bool service = AlertRule::IsServiceKind(kind), event = AlertRule::IsEventKind(kind), isLinux = AlertRule::IsLinuxKind(kind);
+	SetDlgItemText(IDC_AR_PATTERN_LABEL, event ? L"&Source:" : service ? L"&Services:" : isLinux ? L"&Names:" : L"&Image names:");
 	::SendDlgItemMessage(m_hWnd, IDC_AR_PATTERN, EM_SETCUEBANNER, TRUE, (LPARAM)(event
 		? L"Any source (e.g. Service Control Manager)"
-		: service ? L"Any service (name or display name, e.g. Spooler;Windows Update)" : L"Any process (e.g. notepad.exe;msedge*.exe)"));
+		: service ? L"Any service (name or display name, e.g. Spooler;Windows Update)"
+		: isLinux ? L"Any Linux process (e.g. nginx;python*;Ubuntu:node)" : L"Any process (e.g. notepad.exe;msedge*.exe)"));
 	// the log is chosen for an event rule; an audit failure is Security's
 	CComboBox log(GetDlgItem(IDC_AR_LOG));
 	if (kind == AlertKind::AuditFailure)
@@ -262,7 +265,7 @@ LRESULT CAlertRuleDlg::OnOK(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BO
 		GetDlgItemText(IDC_AR_THRESHOLD, text);
 		WCHAR* end = nullptr;
 		auto value = ::wcstod(text.Trim(), &end);
-		bool percent = m_Rule.Kind != AlertKind::ProcessPrivateBytes;
+		bool percent = AlertRule::Unit(m_Rule.Kind) == std::wstring_view(L"%");
 		if (text.IsEmpty() || (end && *end) || value < 0 || (percent && value > 100)) {
 			AtlMessageBox(m_hWnd, percent ? L"The threshold is a percentage, from 0 to 100." : L"The threshold is a number of megabytes.",
 				L"Alert", MB_ICONWARNING);

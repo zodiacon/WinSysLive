@@ -476,7 +476,9 @@ LRESULT CMainFrame::OnTrayIcon(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, 
 		case NIN_BALLOONUSERCLICK:
 			// an alert's balloon: the window, and the process the last alert was about if it still runs
 			RestoreWindow();
-			if (m_LastAlert.Running && m_LastAlert.Pid)
+			if (m_LastAlert.Running && m_LastAlert.Pid && !m_LastAlert.Distro.empty())
+				GoToLinuxProcess(m_LastAlert.Distro, m_LastAlert.Pid);
+			else if (m_LastAlert.Running && m_LastAlert.Pid)
 				GoToProcess(m_LastAlert.Pid);
 			break;
 	}
@@ -527,9 +529,12 @@ LRESULT CMainFrame::OnActivateMessage(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /
 }
 
 LRESULT CMainFrame::OnAlerts(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
-	CAlertsDlg dlg(m_Alerts, [this] { m_AlertIcon.Show(m_Alerts.AnyEnabled()); }, [this](uint32_t pid) {
+	CAlertsDlg dlg(m_Alerts, [this] { m_AlertIcon.Show(m_Alerts.AnyEnabled()); }, [this](uint32_t pid, std::wstring const& distro) {
 		RestoreWindow();
-		GoToProcess(pid);
+		if (distro.empty())
+			GoToProcess(pid);
+		else
+			GoToLinuxProcess(distro, pid);
 		});
 	dlg.DoModal(m_hWnd);
 	return 0;

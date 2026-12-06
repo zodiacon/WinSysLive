@@ -348,6 +348,9 @@
     <ClCompile Include="Recorders.cpp">
       <Filter>Helpers</Filter>
     </ClCompile>
+    <ClCompile Include="WslWatch.cpp">
+      <Filter>Helpers</Filter>
+    </ClCompile>
     <ClCompile Include="HistoryRecorder.cpp">
       <Filter>Helpers</Filter>
     </ClCompile>
@@ -874,6 +877,12 @@
     </ClInclude>
     <ClInclude Include="WslPortsDlg.h">
       <Filter>Dialogs</Filter>
+    </ClInclude>
+    <ClInclude Include="WslWatch.h">
+      <Filter>Helpers</Filter>
+    </ClInclude>
+    <ClInclude Include="WslChanges.h">
+      <Filter>Helpers</Filter>
     </ClInclude>
     <ClInclude Include="WslDistroHistory.h">
       <Filter>Helpers</Filter>

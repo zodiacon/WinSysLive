@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "HistoryRecorder.h"
+#include "WslWatch.h"
 #include <WinSys/ServiceManager.h>
 #include <WinSys/Helpers.h>
 
@@ -21,6 +22,18 @@ HistoryRecorder::HistoryRecorder(::ProcessManager& pm, uint32_t events) : m_Even
 			m_Processes[p->Key] = Process::OpenById(p->Id, p->Key.Created, ProcessAccessMask::QueryLimitedInformation | ProcessAccessMask::Synchronize);
 	}
 	TakeServices();
+	HoldWsl();
+}
+
+HistoryRecorder::~HistoryRecorder() = default;
+
+void HistoryRecorder::HoldWsl() {
+	if (IsEnabled(Event::LinuxProcessStarted) || IsEnabled(Event::LinuxProcessExited)) {
+		if (!m_Wsl)
+			m_Wsl = WslWatch::Acquire();
+	}
+	else
+		m_Wsl.reset();
 }
 
 int64_t HistoryRecorder::Now() {
@@ -41,6 +54,8 @@ PCWSTR HistoryRecorder::EventName(Event kind) {
 		case Event::ServiceStopped: return L"Service Stopped";
 		case Event::ServicePaused: return L"Service Paused or Resumed";
 		case Event::ServiceInstalled: return L"Service Installed or Deleted";
+		case Event::LinuxProcessStarted: return L"Linux Process Started";
+		case Event::LinuxProcessExited: return L"Linux Process Exited";
 	}
 	return L"";
 }
@@ -61,6 +76,7 @@ void HistoryRecorder::SetEvents(uint32_t events) {
 	if (events & ~m_Events)
 		TakeServices();
 	m_Events = events;
+	HoldWsl();
 }
 
 void HistoryRecorder::Clear() {
@@ -268,6 +284,37 @@ void HistoryRecorder::CollectServices(std::vector<Line>& lines) {
 	}
 }
 
+void HistoryRecorder::CollectLinux(std::vector<Line>& lines) {
+	if (!m_Wsl)
+		return;
+	for (auto& [name, d] : m_Wsl->GetDistros()) {
+		if (!d.Fresh)
+			continue;
+		auto& frame = d.Last;
+		auto nameOf = [&](uint32_t pid) -> std::wstring {
+			auto p = std::ranges::find(frame.Processes, pid, &WslProcess::Pid);
+			return p == frame.Processes.end() ? L"?" : p->Name;
+		};
+		if (IsEnabled(Event::LinuxProcessStarted))
+			for (auto i : d.Changes.GetStarted()) {
+				auto& p = frame.Processes[i];
+				auto text = std::format(L"{} ({}) in {}  parent {} ({})", p.Name, p.Pid, name, nameOf(p.ParentPid), p.ParentPid);
+				if (!p.User.empty())
+					text += L"  " + p.User;
+				if (!p.CommandLine.empty())
+					text += L"  " + p.CommandLine;
+				// its start, but not past the frame (the start is in clock ticks: rounding)
+				auto start = (std::min)(p.StartTime(frame.UptimeSeconds, frame.ReadTime, d.System.ClockTicks), frame.ReadTime);
+				lines.push_back({ start, Event::LinuxProcessStarted, false, p.Pid, std::move(text), L"Linux started", name });
+			}
+		if (IsEnabled(Event::LinuxProcessExited))
+			for (auto& e : d.Changes.GetExited())
+				lines.push_back({ frame.ReadTime, Event::LinuxProcessExited, false, e.Pid,
+					std::format(L"{} ({}) in {}  ran {}", e.Name, e.Pid, name, Duration((std::max)(frame.ReadTime - e.Start, 0LL))),
+					L"Linux exited", name });
+	}
+}
+
 void HistoryRecorder::Update(::ProcessManager& pm, ProcessCreationTracker* creations) {
 	std::vector<Line> lines;
 	CollectProcesses(pm, lines);
@@ -277,6 +324,7 @@ void HistoryRecorder::Update(::ProcessManager& pm, ProcessCreationTracker* creat
 	// services cost an SCM enumeration: only while one of their kinds is on (the baseline goes stale meanwhile)
 	if (IsEnabled(Event::ServiceStarted) || IsEnabled(Event::ServiceStopped) || IsEnabled(Event::ServicePaused) || IsEnabled(Event::ServiceInstalled))
 		CollectServices(lines);
+	CollectLinux(lines);
 	if (lines.empty())
 		return;
 	std::ranges::stable_sort(lines, {}, &Line::Time);

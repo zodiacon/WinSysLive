@@ -11,7 +11,8 @@
 //
 // What records over time, shared by whoever needs it: the History tab's HistoryRecorder, the RPC/ALPC tab's IpcTracker
 // the Disk tab's FileIoTracker and the Registry tab's RegistryIoTracker (ETW sessions named after the app's process, so a second one would take the first's
-// session over). Each starts when first acquired and stops when its last owner lets it go. The tabs acquire theirs
+// session over). Each starts when first acquired and stops when its last owner lets it go (WslWatch too, which OnRefresh
+// updates first, for the History recorder's Linux kinds, the WSL tab and Alerts). The tabs acquire theirs
 // when first shown; with Options > Record from Startup the frame holds them all (and the network tracker,
 // NetworkTracking) from its start (Holder), so a tab opened later shows what happened since. UI thread only (the
 // network tracker, which the property sheets' threads share, has its own lock).

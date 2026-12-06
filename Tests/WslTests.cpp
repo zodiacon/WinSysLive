@@ -2,6 +2,7 @@
 #include "TestFramework.h"
 #include "../WinSysLive/WslDistroHistory.h"
 #include "../WinSysLive/WslStatusPage.h"
+#include "../WinSysLive/WslChanges.h"
 #include <WinSys/Wsl.h>
 #include <unordered_set>
 
@@ -1493,4 +1494,59 @@ TEST(Wsl_LiveDetails) {
 		// the threads' stat is anyone's
 		CHECK(d->ThreadsAccess == WslAccess::Ok && !d->Threads.empty());
 	}
+}
+
+// WslChanges on made-up frames: the first frame the baseline (or not, for a distribution seen stopped), a start, an
+// exit, a PID reused (an exit and a start), and the CPU as a share of the VM's ticks since the frame before
+TEST(Wsl_Changes) {
+	auto process = [](uint32_t pid, uint64_t start, uint64_t ticks, PCWSTR name) {
+		WslProcess p;
+		p.Pid = pid;
+		p.ParentPid = 1;
+		p.StartTicks = start;
+		p.UserTicks = ticks;
+		p.Name = name;
+		return p;
+	};
+	WslFrame f1;
+	f1.UptimeSeconds = 100;
+	f1.ReadTime = 133000000000000000LL;
+	f1.CpuTotalTicks = 1000;
+	f1.Processes = { process(1, 0, 50, L"init"), process(10, 500, 20, L"bash") };
+	WslChanges changes;
+	changes.Apply(f1, 100);
+	CHECK(changes.GetStarted().empty());
+	CHECK(changes.GetExited().empty());
+	CHECK(!changes.GetCpu(0));
+
+	// a second later: init used 40 of the VM's 400 ticks; bash exited; nginx started; PID 10 reused by a later process
+	WslFrame f2 = f1;
+	f2.UptimeSeconds = 101;
+	f2.ReadTime += 10000000;
+	f2.CpuTotalTicks = 1400;
+	f2.Processes = { process(1, 0, 90, L"init"), process(10, 9950, 0, L"python3"), process(20, 9900, 5, L"nginx") };
+	changes.Apply(f2, 100);
+	CHECK_EQ(changes.GetStarted().size(), size_t(2));
+	if (changes.GetStarted().size() == 2) {
+		CHECK_EQ(f2.Processes[changes.GetStarted()[0]].Name, std::wstring(L"python3"));
+		CHECK_EQ(f2.Processes[changes.GetStarted()[1]].Name, std::wstring(L"nginx"));
+	}
+	CHECK_EQ(changes.GetExited().size(), size_t(1));
+	if (changes.GetExited().size() == 1) {
+		auto& e = changes.GetExited()[0];
+		CHECK_EQ(e.Pid, 10u);
+		CHECK_EQ(e.Name, std::wstring(L"bash"));
+		// started 95 seconds before the first frame (500 ticks at 100 a second, uptime 100)
+		CHECK_EQ(e.Start, f1.ReadTime - 95 * 10000000LL);
+	}
+	CHECK(changes.GetCpu(0).has_value());
+	if (auto cpu = changes.GetCpu(0))
+		CHECK(std::abs(*cpu - 10.0) < 0.001);
+	CHECK(!changes.GetCpu(1));	// new: no frame before
+	CHECK(!changes.GetCpu(5));	// out of range
+
+	// a distribution seen stopped: its first frame's processes started with it
+	WslChanges booted;
+	booted.Apply(f1, 100, false);
+	CHECK_EQ(booted.GetStarted().size(), size_t(2));
 }
