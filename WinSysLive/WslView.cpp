@@ -5,6 +5,7 @@
 #include "WslView.h"
 #include "WslProcessSheet.h"
 #include "WslReniceDlg.h"
+#include "WslDistroSheet.h"
 #include "FormatHelper.h"
 #include "Highlight.h"
 #include "AppSettings.h"
@@ -225,7 +226,7 @@ void CWslView::OnFrameIdle() {
 	ui.UISetCheck(ID_VIEW_LOWERPANE, m_LowerPane);
 	// a process's (a thread's row: its process's), while it runs
 	auto row = GetSelectedRow();
-	ui.UIEnable(ID_VIEW_PROPERTIES, row && !row->IsDistro && !row->Exited);
+	ui.UIEnable(ID_VIEW_PROPERTIES, row && !row->Exited);
 }
 
 void CWslView::SaveLayout() const {
@@ -895,13 +896,14 @@ LRESULT CWslView::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam,
 }
 
 void CWslView::ShowDistroMenu(Row const& row, POINT pt) {
-	enum { OpenShell = 1, Start, Terminate, SetDefault, Shutdown, Copy };
+	enum { Properties = 1, OpenShell, Start, Terminate, SetDefault, Shutdown, Copy };
 	auto& d = row.Info;
 	bool busy = m_ActionsRunning > 0;
 	CMenu menu;
 	menu.CreatePopupMenu();
+	menu.AppendMenu(MF_STRING, Properties, L"P&roperties...\tAlt+Enter");
+	menu.SetMenuDefaultItem(Properties);
 	menu.AppendMenu(MF_STRING, OpenShell, L"Open &Shell");
-	menu.SetMenuDefaultItem(OpenShell);
 	menu.AppendMenu(MF_SEPARATOR);
 	menu.AppendMenu(MF_STRING | (!row.Running && !busy ? 0 : MF_GRAYED), Start, L"S&tart");
 	menu.AppendMenu(MF_STRING | (row.Running && !busy ? 0 : MF_GRAYED), Terminate, L"Ter&minate...");
@@ -912,6 +914,12 @@ void CWslView::ShowDistroMenu(Row const& row, POINT pt) {
 	menu.AppendMenu(MF_STRING, Copy, L"&Copy\tCtrl+C");
 	auto name = row.Distro;
 	switch (::TrackPopupMenuEx(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, m_hWnd, nullptr)) {
+		case Properties:
+		{
+			BOOL handled;
+			OnProperties(0, ID_VIEW_PROPERTIES, nullptr, handled);
+			break;
+		}
 		case OpenShell:
 			// a console of its own (the default terminal hosts it), as the distribution's default user, in its home
 			if ((INT_PTR)::ShellExecute(m_hWnd, nullptr, L"wsl.exe", (L"-d " + name + L" --cd ~").c_str(), nullptr, SW_SHOWNORMAL) <= 32)
@@ -1047,8 +1055,17 @@ LRESULT CWslView::OnDoubleClick(int /*idCtrl*/, LPNMHDR hdr, BOOL& bHandled) {
 
 LRESULT CWslView::OnProperties(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	auto row = GetSelectedRow();
-	if (!row || row->IsDistro || row->Exited)
+	if (!row || row->Exited)
 		return 0;
+	if (row->IsDistro) {
+		WslDistroProperties props;
+		props.Distro = row->Info;
+		props.Running = row->Running;
+		props.Processes = row->Processes;
+		props.Threads = row->Threads;
+		ShowWslDistroProperties(std::move(props));
+		return 0;
+	}
 	// a thread's row: its process
 	if (row->IsThread) {
 		if (!row->Parent)

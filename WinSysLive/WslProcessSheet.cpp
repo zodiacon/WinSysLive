@@ -30,13 +30,7 @@ CWslGeneralPage::CWslGeneralPage(WslProcessProperties const& props) : m_Props(pr
 
 LRESULT CWslGeneralPage::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/) {
 	auto font = GetFont();
-	m_List.Create(m_hWnd, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | WS_BORDER | WS_TABSTOP | LVS_REPORT | LVS_OWNERDATA |
-		LVS_SHOWSELALWAYS | LVS_NOSORTHEADER, 0, IdList);
-	m_List.SetExtendedListViewStyle(LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_INFOTIP);
-	auto cm = GetColumnManager(m_List);
-	// at 96 DPI: the column manager scales them
-	cm->AddColumn(L"Property", LVCFMT_LEFT, 150);
-	cm->AddColumn(L"Value", LVCFMT_LEFT, 380);
+	m_List.Create(m_hWnd, IdList);
 	m_Status.Create(m_hWnd, rcDefault, nullptr, WS_CHILD | WS_VISIBLE | SS_NOPREFIX | SS_ENDELLIPSIS | SS_CENTERIMAGE, 0, IdStatus);
 	m_Status.SetFont(font);
 	m_Terminate.Create(m_hWnd, rcDefault, L"&Terminate", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, IdTerminate);
@@ -65,10 +59,7 @@ LRESULT CWslGeneralPage::OnSize(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam,
 	int margin = units.left, bw = units.top, bh = units.right, gap = units.bottom;
 	int y = cy - margin - bh;
 	m_List.MoveWindow(margin, margin, (std::max)(0, cx - 2 * margin), (std::max)(0, y - gap - margin));
-	// the Value column takes the rest of the list's width
-	CRect client;
-	m_List.GetClientRect(&client);
-	m_List.SetColumnWidth(1, (std::max)(client.Width() - m_List.GetColumnWidth(0), DpiHelper::Scale(100, m_hWnd)));
+	m_List.FitValueColumn();
 	int x = cx - margin - bw;
 	m_Copy.MoveWindow(x, y, bw, bh);
 	x -= bw + gap;
@@ -102,7 +93,7 @@ void CWslGeneralPage::SetExited() {
 void CWslGeneralPage::Fill() {
 	auto& p = m_Process;
 	auto clock = m_Props.ClockTicks;
-	std::vector<Row> rows;
+	std::vector<SectionRow> rows;
 	auto header = [&](PCWSTR name) { rows.push_back({ name, L"", true }); };
 	auto add = [&](PCWSTR name, std::wstring value) { rows.push_back({ name, std::move(value) }); };
 
@@ -147,64 +138,11 @@ void CWslGeneralPage::Fill() {
 		add(L"Swapped out", FormatHelper::FormatSize(p.Swap));
 	}
 
-	m_Rows = std::move(rows);
-	m_List.SetItemCountEx((int)m_Rows.size(), LVSICF_NOSCROLL | LVSICF_NOINVALIDATEALL);
-	m_List.Invalidate();
-}
-
-CString CWslGeneralPage::GetColumnText(HWND, int row, int col) const {
-	if (row >= (int)m_Rows.size())
-		return L"";
-	return col == 0 ? m_Rows[row].Name.c_str() : m_Rows[row].Value.c_str();
-}
-
-LRESULT CWslGeneralPage::OnCustomDraw(int /*idCtrl*/, LPNMHDR hdr, BOOL& /*bHandled*/) {
-	// the sections' titles bold and shaded, as the Statistics page has them
-	auto cd = reinterpret_cast<NMLVCUSTOMDRAW*>(hdr);
-	switch (cd->nmcd.dwDrawStage) {
-		case CDDS_PREPAINT:
-			// the list's font changes with the DPI: the bold one follows
-			if (auto font = m_List.GetFont(); font != m_BoldFrom) {
-				m_BoldFrom = font;
-				LOGFONT lf;
-				CFontHandle(font).GetLogFont(&lf);
-				lf.lfWeight = FW_BOLD;
-				if (!m_BoldFont.IsNull())
-					m_BoldFont.DeleteObject();
-				m_BoldFont.CreateFontIndirect(&lf);
-			}
-			return CDRF_NOTIFYITEMDRAW;
-		case CDDS_ITEMPREPAINT:
-		{
-			auto row = (size_t)cd->nmcd.dwItemSpec;
-			if (row < m_Rows.size() && m_Rows[row].Header) {
-				bool dark = WTLHelper::IsDarkMode();
-				cd->clrTextBk = dark ? RGB(60, 64, 72) : RGB(225, 232, 242);
-				::SelectObject(cd->nmcd.hdc, m_BoldFont);
-				return CDRF_NEWFONT;
-			}
-			break;
-		}
-	}
-	return CDRF_DODEFAULT;
-}
-
-LRESULT CWslGeneralPage::OnListKeyDown(int /*idCtrl*/, LPNMHDR hdr, BOOL& /*bHandled*/) {
-	// Ctrl+C: the selected row (the sheet has no accelerators)
-	auto kd = reinterpret_cast<NMLVKEYDOWN*>(hdr);
-	if (kd->wVKey == 'C' && ::GetKeyState(VK_CONTROL) < 0)
-		if (int row = m_List.GetSelectedIndex(); row >= 0 && row < (int)m_Rows.size()) {
-			auto& r = m_Rows[row];
-			ClipboardHelper::CopyText(m_hWnd, (r.Header ? L"[" + r.Name + L"]" : r.Name + L"\t" + r.Value).c_str());
-		}
-	return 0;
+	m_List.SetRows(std::move(rows));
 }
 
 LRESULT CWslGeneralPage::OnCopy(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
-	std::wstring text;
-	for (auto& r : m_Rows)
-		text += (r.Header ? L"[" + r.Name + L"]" : r.Name + L"\t" + r.Value) + L"\r\n";
-	ClipboardHelper::CopyText(m_hWnd, text.c_str());
+	ClipboardHelper::CopyText(m_hWnd, m_List.Text().c_str());
 	return 0;
 }
 

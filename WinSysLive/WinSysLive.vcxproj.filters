@@ -315,6 +315,9 @@
     <ClCompile Include="WslProcessSheet.cpp">
       <Filter>Dialogs</Filter>
     </ClCompile>
+    <ClCompile Include="WslDistroSheet.cpp">
+      <Filter>Dialogs</Filter>
+    </ClCompile>
     <ClCompile Include="WslReniceDlg.cpp">
       <Filter>Dialogs</Filter>
     </ClCompile>
@@ -830,7 +833,13 @@
     <ClInclude Include="SheetThread.h">
       <Filter>Helpers</Filter>
     </ClInclude>
+    <ClInclude Include="SectionList.h">
+      <Filter>Helpers</Filter>
+    </ClInclude>
     <ClInclude Include="WslProcessSheet.h">
+      <Filter>Dialogs</Filter>
+    </ClInclude>
+    <ClInclude Include="WslDistroSheet.h">
       <Filter>Dialogs</Filter>
     </ClInclude>
     <ClInclude Include="WslReniceDlg.h">

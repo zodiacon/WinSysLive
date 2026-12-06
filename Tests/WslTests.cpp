@@ -768,6 +768,96 @@ TEST(Wsl_LiveDistroActionsRefused) {
 	CHECK(std::ranges::count_if(WslDistros::Enum(), [](auto& d) { return d.Default; }) == 1);
 }
 
+// a distribution's details as kali-linux's script printed them
+TEST(Wsl_ParseDistroDetails) {
+	WslDistroDetails d;
+	CHECK(WslDistros::ParseDetails(
+		"#K\n6.18.58.1-microsoft-standard-WSL2\n"
+		"#O\nPRETTY_NAME=\"Kali GNU/Linux Rolling\"\nNAME=\"Kali GNU/Linux\"\nVERSION_ID=\"2026.3\"\nVERSION_CODENAME=kali-rolling\nID=kali\n"
+		"#W\n[boot]\nsystemd=true\n"
+		"#D\n/dev/sde        1055762868 4298348 997761048       1% /\n"
+		"#I\nsystemd\n"
+		"#C\n32\n"
+		"#M\nMemTotal:       64595088 kB\n"
+		"#U\npavel\n"
+		"#E\n", d));
+	CHECK_EQ(d.Kernel, std::wstring(L"6.18.58.1-microsoft-standard-WSL2"));
+	CHECK_EQ(d.PrettyName, std::wstring(L"Kali GNU/Linux Rolling"));
+	CHECK_EQ(d.VersionId, std::wstring(L"2026.3"));
+	CHECK(d.HasWslConf && d.WslConf.size() == 1);
+	if (d.WslConf.size() == 1) {
+		CHECK_EQ(d.WslConf[0].first, std::wstring(L"boot.systemd"));
+		CHECK_EQ(d.WslConf[0].second, std::wstring(L"true"));
+	}
+	CHECK_EQ(d.DiskTotal, 1055762868ull * 1024);
+	CHECK_EQ(d.DiskUsed, 4298348ull * 1024);
+	CHECK_EQ(d.DiskAvailable, 997761048ull * 1024);
+	CHECK_EQ(d.Init, std::wstring(L"systemd"));
+	CHECK_EQ(d.Processors, 32u);
+	CHECK_EQ(d.MemoryTotal, 64595088ull * 1024);
+	CHECK_EQ(d.DefaultUser, std::wstring(L"pavel"));
+	// no wsl.conf, an unquoted name, no user (root's uid is 0: none in passwd for an unknown one)
+	WslDistroDetails e;
+	CHECK(WslDistros::ParseDetails("#K\n5.15\n#O\nPRETTY_NAME=Alpine\n#W\n#D\n#I\ninit\n#C\n4\n#M\n#U\n#E\n", e));
+	CHECK(!e.HasWslConf && e.WslConf.empty() && e.PrettyName == L"Alpine" && e.DefaultUser.empty() && e.Init == L"init");
+	// cut short (wsl.exe's error instead): not details
+	WslDistroDetails f;
+	CHECK(!WslDistros::ParseDetails("#K\n5.15\n#O\n", f));
+	CHECK(!WslDistros::ParseDetails("There is no distribution with the supplied name.\r\n", f));
+}
+
+TEST(Wsl_ParseConfig) {
+	auto v = WslDistros::ParseConfig(L"# a comment\r\n[wsl2]\r\nmemory = 8GB\r\n  processors=4 \r\n; another\r\n\r\nkernelCommandLine = a=b c\r\n[experimental]\r\nautoMemoryReclaim=gradual\r\nnot a pair\r\n");
+	CHECK_EQ(v.size(), size_t(4));
+	if (v.size() == 4) {
+		CHECK(v[0].first == L"wsl2.memory" && v[0].second == L"8GB");
+		CHECK(v[1].first == L"wsl2.processors" && v[1].second == L"4");
+		CHECK(v[2].first == L"wsl2.kernelCommandLine" && v[2].second == L"a=b c");
+		CHECK(v[3].first == L"experimental.autoMemoryReclaim" && v[3].second == L"gradual");
+	}
+	// a key before any section
+	v = WslDistros::ParseConfig(L"key=value");
+	CHECK(v.size() == 1 && v[0].first == L"key");
+	CHECK(WslDistros::ParseConfig(L"").empty());
+}
+
+TEST(Wsl_DiskImagePath) {
+	WslDistro d;
+	d.BasePath = L"\\\\?\\C:\\Users\\me\\AppData\\Local\\Docker\\wsl\\main";
+	d.VhdFileName = L"ext4.vhdx";
+	CHECK_EQ(d.DiskImagePath(), std::wstring(L"C:\\Users\\me\\AppData\\Local\\Docker\\wsl\\main\\ext4.vhdx"));
+	d.BasePath = L"C:\\wsl\\kali\\";
+	CHECK_EQ(d.DiskImagePath(), std::wstring(L"C:\\wsl\\kali\\ext4.vhdx"));
+	d.Version = 1;
+	CHECK(d.DiskImagePath().empty());
+}
+
+TEST(Wsl_LiveDistroDetails) {
+	auto distros = WslDistros::Enum();
+	for (auto& d : distros) {
+		CHECK(!d.Id.empty());
+		// a WSL 2 distribution's disk image is there
+		if (auto path = d.DiskImagePath(); !path.empty())
+			CHECK(::GetFileAttributes(path.c_str()) != INVALID_FILE_ATTRIBUTES);
+	}
+	auto running = WslDistros::GetRunning();
+	if (!running || running->empty()) {
+		printf("  no running distribution\n");
+		return;
+	}
+	auto it = std::ranges::find(distros, running->front(), &WslDistro::Name);
+	CHECK(it != distros.end());
+	if (it == distros.end())
+		return;
+	WslDistroDetails details;
+	std::wstring error;
+	CHECK(WslDistros::GetDetails(it->Name, it->DefaultUid, details, error));
+	printf("  %ls: %ls, kernel %ls, init %ls, %u processors, user %ls, %llu of %llu MB used\n", it->Name.c_str(), details.PrettyName.c_str(),
+		details.Kernel.c_str(), details.Init.c_str(), details.Processors, details.DefaultUser.c_str(), details.DiskUsed >> 20, details.DiskTotal >> 20);
+	CHECK(!details.Kernel.empty() && details.Processors > 0 && details.MemoryTotal > 0 && details.DiskTotal > 0);
+	CHECK(it->DefaultUid == 0 || !details.DefaultUser.empty());
+}
+
 TEST(Wsl_LiveHelper) {
 	auto running = WslDistros::GetRunning();
 	if (!running || running->empty()) {

@@ -2,7 +2,6 @@
 
 #include <ResizablePropertySheet.h>
 #include <IconPropertySheet.h>
-#include <VirtualListView.h>
 #include <functional>
 #include <WinSys/Wsl.h>
 #include "WslFilesPage.h"
@@ -11,6 +10,7 @@
 #include "WslEnvironmentPage.h"
 #include "WslMemoryPage.h"
 #include "WslNetworkPage.h"
+#include "SectionList.h"
 #include "resource.h"
 
 //
@@ -33,9 +33,7 @@ struct WslProcessProperties {
 // Windows sheet's Statistics page has it, updated with every frame; Terminate and Kill (as root, after a confirmation).
 // Once the process is gone, its last values stay.
 //
-class CWslGeneralPage :
-	public CPropertyPageImpl<CWslGeneralPage>,
-	public CVirtualListView<CWslGeneralPage> {
+class CWslGeneralPage : public CPropertyPageImpl<CWslGeneralPage> {
 public:
 	// an empty page: the controls are made here
 	enum { IDD = IDD_PROC_THREADS };
@@ -46,19 +44,13 @@ public:
 	void Update(WinSys::WslProcess const& process, std::wstring const& parentName, float cpu);
 	void SetExited();
 
-	// CVirtualListView
-	CString GetColumnText(HWND, int row, int col) const;
-	void DoSort(SortInfo const*) {}
-
 	BEGIN_MSG_MAP(CWslGeneralPage)
+		REFLECT_SECTION_LIST(m_List)
 		MESSAGE_HANDLER(WM_INITDIALOG, OnInitDialog)
 		MESSAGE_HANDLER(WM_SIZE, OnSize)
 		COMMAND_ID_HANDLER(IdTerminate, OnSignal)
 		COMMAND_ID_HANDLER(IdKill, OnSignal)
 		COMMAND_ID_HANDLER(IdCopy, OnCopy)
-		NOTIFY_HANDLER(IdList, NM_CUSTOMDRAW, OnCustomDraw)
-		NOTIFY_HANDLER(IdList, LVN_KEYDOWN, OnListKeyDown)
-		CHAIN_MSG_MAP(CVirtualListView<CWslGeneralPage>)
 		CHAIN_MSG_MAP(CPropertyPageImpl<CWslGeneralPage>)
 	END_MSG_MAP()
 
@@ -74,13 +66,6 @@ private:
 	LRESULT OnSize(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
 	LRESULT OnSignal(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnCopy(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
-	LRESULT OnCustomDraw(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
-	LRESULT OnListKeyDown(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
-
-	struct Row {
-		std::wstring Name, Value;
-		bool Header{ false };
-	};
 	// the rows from the process's values
 	void Fill();
 
@@ -89,12 +74,9 @@ private:
 	std::wstring m_ParentName;
 	float m_Cpu{ -1 };
 	bool m_Exited{ false };
-	std::vector<Row> m_Rows;
-	CListViewCtrl m_List;
+	CSectionList m_List;
 	CStatic m_Status;
 	CButton m_Terminate, m_Kill, m_Copy;
-	CFont m_BoldFont;
-	HFONT m_BoldFrom{ nullptr };	// the list's font the bold one is made from
 };
 
 //
