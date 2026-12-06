@@ -68,12 +68,14 @@ public:
 	void UpdateLayout(BOOL resizeBars = TRUE);
 
 	static constexpr UINT WM_WSL_RUNNING = WM_APP + 0x1E3;	// lParam: a new RunningState, the receiver's to delete
+	static constexpr UINT WM_WSL_ACTION = WM_APP + 0x1E4;	// lParam: a new ActionResult, the receiver's to delete
 
 	BEGIN_MSG_MAP(CWslView)
 		MESSAGE_HANDLER(WM_CREATE, OnCreate)
 		MESSAGE_HANDLER(WM_DESTROY, OnDestroy)
 		MESSAGE_HANDLER(WM_CONTEXTMENU, OnContextMenu)
 		MESSAGE_HANDLER(WM_WSL_RUNNING, OnRunning)
+		MESSAGE_HANDLER(WM_WSL_ACTION, OnActionDone)
 		MESSAGE_HANDLER(WM_TIMER, OnTimer)
 		COMMAND_HANDLER(IDC_VIEW_FILTER, EN_CHANGE, OnFilterChanged)
 		// the toolbar's, which comes to the view itself (through the rebar), not routed by the frame
@@ -167,6 +169,7 @@ private:
 	LRESULT OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
 	LRESULT OnDestroy(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
 	LRESULT OnRunning(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
+	LRESULT OnActionDone(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
 	LRESULT OnSelectColumns(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnHideColumn(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnResetColumns(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
@@ -222,6 +225,17 @@ private:
 	std::wstring GetColumnText(Row const& row, Column column) const;
 	Row* GetSelectedRow() const;
 	void ShowContextMenu(Row const& row, POINT pt);
+	// a distribution's: Open Shell, Start, Terminate, Set as Default, Shut Down WSL
+	void ShowDistroMenu(Row const& row, POINT pt);
+	// runs a distribution action (WslDistros) on a thread of its own, as wsl.exe may take seconds; its failure is said
+	// when it ends (WM_WSL_ACTION), and which distributions run is asked again at once
+	void RunAction(std::wstring what, std::function<bool(std::wstring&)> action);
+	void PollNow();
+	struct ActionResult {
+		std::wstring What, Error;
+		bool Ok;
+	};
+	int m_ActionsRunning{ 0 };
 	// asks first unless confirm is false (stop and continue)
 	void Signal(Row const& row, PCWSTR signal, PCWSTR verb, bool confirm = true);
 	void Renice(Row const& row);
@@ -253,4 +267,5 @@ private:
 	std::jthread m_Poller;
 	std::mutex m_PollLock;
 	std::condition_variable_any m_PollWake;
+	bool m_PollNow{ false };	// under m_PollLock: wakes the poller before its interval
 };

@@ -114,7 +114,7 @@ LRESULT CWslView::OnCreate(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, 
 			if (::PostMessage(hWnd, WM_WSL_RUNNING, 0, reinterpret_cast<LPARAM>(state.get())))
 				state.release();
 			std::unique_lock lock(m_PollLock);
-			m_PollWake.wait_for(lock, stop, PollInterval, [] { return false; });
+			m_PollWake.wait_for(lock, stop, PollInterval, [this] { return std::exchange(m_PollNow, false); });
 		}
 		});
 	return 0;
@@ -127,14 +127,18 @@ LRESULT CWslView::OnDestroy(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/,
 	m_Poller.join();
 	// an answer posted before the thread stopped
 	MSG msg;
-	while (::PeekMessage(&msg, m_hWnd, WM_WSL_RUNNING, WM_WSL_RUNNING, PM_REMOVE)) {
+	static_assert(WM_WSL_ACTION == WM_WSL_RUNNING + 1);
+	while (::PeekMessage(&msg, m_hWnd, WM_WSL_RUNNING, WM_WSL_ACTION, PM_REMOVE)) {
 		// PeekMessage returns WM_QUIT whatever the filter, and the frame posts it before its views are destroyed: it
 		// goes back, or the app's message loop never ends
 		if (msg.message == WM_QUIT) {
 			::PostQuitMessage((int)msg.wParam);
 			break;
 		}
-		delete reinterpret_cast<RunningState*>(msg.lParam);
+		if (msg.message == WM_WSL_ACTION)
+			delete reinterpret_cast<ActionResult*>(msg.lParam);
+		else
+			delete reinterpret_cast<RunningState*>(msg.lParam);
 	}
 	// the helpers' inputs close: they end, and their distributions may idle out
 	m_Monitors.clear();
@@ -890,7 +894,89 @@ LRESULT CWslView::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam,
 	return 0;
 }
 
+void CWslView::ShowDistroMenu(Row const& row, POINT pt) {
+	enum { OpenShell = 1, Start, Terminate, SetDefault, Shutdown, Copy };
+	auto& d = row.Info;
+	bool busy = m_ActionsRunning > 0;
+	CMenu menu;
+	menu.CreatePopupMenu();
+	menu.AppendMenu(MF_STRING, OpenShell, L"Open &Shell");
+	menu.SetMenuDefaultItem(OpenShell);
+	menu.AppendMenu(MF_SEPARATOR);
+	menu.AppendMenu(MF_STRING | (!row.Running && !busy ? 0 : MF_GRAYED), Start, L"S&tart");
+	menu.AppendMenu(MF_STRING | (row.Running && !busy ? 0 : MF_GRAYED), Terminate, L"Ter&minate...");
+	menu.AppendMenu(MF_STRING | (!d.Default && !busy ? 0 : MF_GRAYED), SetDefault, L"Set as &Default");
+	menu.AppendMenu(MF_SEPARATOR);
+	menu.AppendMenu(MF_STRING | (!busy ? 0 : MF_GRAYED), Shutdown, L"Shut Down &WSL...");
+	menu.AppendMenu(MF_SEPARATOR);
+	menu.AppendMenu(MF_STRING, Copy, L"&Copy\tCtrl+C");
+	auto name = row.Distro;
+	switch (::TrackPopupMenuEx(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD, pt.x, pt.y, m_hWnd, nullptr)) {
+		case OpenShell:
+			// a console of its own (the default terminal hosts it), as the distribution's default user, in its home
+			if ((INT_PTR)::ShellExecute(m_hWnd, nullptr, L"wsl.exe", (L"-d " + name + L" --cd ~").c_str(), nullptr, SW_SHOWNORMAL) <= 32)
+				AtlMessageBox(m_hWnd, std::format(L"Can't run wsl.exe: {}", WinSys::Helpers::GetErrorText(::GetLastError())).c_str(), IDR_MAINFRAME, MB_ICONERROR);
+			else
+				PollNow();
+			break;
+		case Start:
+			RunAction(L"Start " + name, [name](std::wstring& error) { return WslDistros::Start(name, error); });
+			break;
+		case Terminate:
+			if (AtlMessageBox(m_hWnd, std::format(L"Terminate {}?\n\nIts processes end, and its shells close.", name).c_str(), IDR_MAINFRAME,
+				MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK)
+				RunAction(L"Terminate " + name, [name](std::wstring& error) { return WslDistros::Terminate(name, error); });
+			break;
+		case SetDefault:
+			RunAction(L"Set " + name + L" as the default", [name](std::wstring& error) { return WslDistros::SetDefault(name, error); });
+			break;
+		case Shutdown:
+			if (AtlMessageBox(m_hWnd, L"Shut down WSL?\n\nEvery distribution ends with its processes and shells, and the WSL 2 VM stops.",
+				IDR_MAINFRAME, MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK)
+				RunAction(L"Shut down WSL", [](std::wstring& error) { return WslDistros::Shutdown(error); });
+			break;
+		case Copy:
+		{
+			BOOL handled;
+			OnCopy(0, 0, nullptr, handled);
+			break;
+		}
+	}
+}
+
+void CWslView::RunAction(std::wstring what, std::function<bool(std::wstring&)> action) {
+	m_ActionsRunning++;
+	std::thread([hWnd = m_hWnd, what = std::move(what), action = std::move(action)] {
+		auto result = std::make_unique<ActionResult>();
+		result->What = std::move(what);
+		result->Ok = action(result->Error);
+		if (::PostMessage(hWnd, WM_WSL_ACTION, 0, reinterpret_cast<LPARAM>(result.get())))
+			result.release();
+		}).detach();
+}
+
+LRESULT CWslView::OnActionDone(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& /*bHandled*/) {
+	std::unique_ptr<ActionResult> result(reinterpret_cast<ActionResult*>(lParam));
+	m_ActionsRunning--;
+	PollNow();
+	if (!result->Ok)
+		AtlMessageBox(m_hWnd, std::format(L"{} failed: {}", result->What, result->Error).c_str(), IDR_MAINFRAME, MB_ICONERROR);
+	return 0;
+}
+
+void CWslView::PollNow() {
+	{
+		std::lock_guard lock(m_PollLock);
+		m_PollNow = true;
+	}
+	m_PollWake.notify_all();
+}
+
 void CWslView::ShowContextMenu(Row const& row, POINT pt) {
+	if (row.IsDistro) {
+		ShowDistroMenu(row, pt);
+		return;
+	}
 	// a signal goes to a thread's whole process (kill): offered for processes only
 	bool process = !row.IsDistro && !row.IsThread && !row.Exited;
 	enum { Properties = 1, Terminate, Kill, Suspend, Resume, Renice, Copy, CopyCommandLine, FirstSignal = 100 };

@@ -750,6 +750,24 @@ TEST(Wsl_ParseFrameNetwork) {
 	CHECK(frame && frame->Details && frame->Details->NetworkAccess == WslAccess::Gone);
 }
 
+// the distribution actions on a name wsl.exe doesn't have: each fails with its message, and nothing real is touched
+// (Shutdown isn't run: it would end every distribution)
+TEST(Wsl_LiveDistroActionsRefused) {
+	if (WslDistros::Enum().empty()) {
+		printf("  no distribution installed\n");
+		return;
+	}
+	std::wstring error;
+	CHECK(!WslDistros::Start(L"WinSysLive-no-such-distro", error) && !error.empty());
+	printf("  Start: %ls\n", error.substr(0, error.find(L'\n')).c_str());
+	error.clear();
+	CHECK(!WslDistros::Terminate(L"WinSysLive-no-such-distro", error) && !error.empty());
+	error.clear();
+	CHECK(!WslDistros::SetDefault(L"WinSysLive-no-such-distro", error) && !error.empty());
+	// the default is still one of the installed
+	CHECK(std::ranges::count_if(WslDistros::Enum(), [](auto& d) { return d.Default; }) == 1);
+}
+
 TEST(Wsl_LiveHelper) {
 	auto running = WslDistros::GetRunning();
 	if (!running || running->empty()) {
