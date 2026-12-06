@@ -229,15 +229,19 @@ CWslProcessSheet::CWslProcessSheet(WslProcessProperties props) : m_Props(std::mo
 		if (m_hWnd)
 			Request();
 		};
-	// the pages' order is the tabs'
+	// the pages' order is the tabs', the Windows sheet's
 	m_General = std::make_unique<CWslGeneralPage>(m_Props);
 	AddPage(*m_General);
-	m_Files = std::make_unique<CWslSheetListPage<CWslFilesPage>>(L"File Descriptors", IDI_HANDLES, m_Props.FileColumns, activated);
-	AddPage(*m_Files);
-	m_Modules = std::make_unique<CWslSheetListPage<CWslModulesPage>>(L"Modules", IDI_MODULES, m_Props.ModuleColumns, activated);
-	AddPage(*m_Modules);
+	m_Environment = std::make_unique<CWslSheetListPage<CWslEnvironmentPage>>(L"Environment", IDI_ENVIRONMENT, m_Props.EnvironmentColumns, activated);
+	AddPage(*m_Environment);
+	m_Memory = std::make_unique<CWslSheetListPage<CWslMemoryPage>>(L"Memory", IDI_MEMORY, m_Props.MemoryColumns, activated);
+	AddPage(*m_Memory);
 	m_Threads = std::make_unique<CWslSheetListPage<CWslThreadsPage>>(L"Threads", IDI_THREADS, m_Props.ThreadColumns, activated);
 	AddPage(*m_Threads);
+	m_Modules = std::make_unique<CWslSheetListPage<CWslModulesPage>>(L"Modules", IDI_MODULES, m_Props.ModuleColumns, activated);
+	AddPage(*m_Modules);
+	m_Files = std::make_unique<CWslSheetListPage<CWslFilesPage>>(L"File Descriptors", IDI_HANDLES, m_Props.FileColumns, activated);
+	AddPage(*m_Files);
 }
 
 void CWslProcessSheet::OnSheetInitialized() {
@@ -308,6 +312,10 @@ WslDetailKind CWslProcessSheet::GetWantedKinds() const {
 		kinds |= WslDetailKind::Files;
 	else if (m_Modules->m_hWnd && active == m_Modules->m_hWnd)
 		kinds |= WslDetailKind::Maps;
+	else if (m_Environment->m_hWnd && active == m_Environment->m_hWnd)
+		kinds |= WslDetailKind::Environment;
+	else if (m_Memory->m_hWnd && active == m_Memory->m_hWnd)
+		kinds |= WslDetailKind::Memory;
 	return kinds;
 }
 
@@ -347,7 +355,9 @@ void CWslProcessSheet::Apply(WslFrame const& frame) {
 	if ((main != details.Threads.end() && main->StartTicks != target.StartTicks)
 		|| (has(WslDetailKind::Threads) && details.ThreadsAccess == WslAccess::Gone)
 		|| (has(WslDetailKind::Files) && details.FilesAccess == WslAccess::Gone)
-		|| (has(WslDetailKind::Maps) && details.MapsAccess == WslAccess::Gone)) {
+		|| (has(WslDetailKind::Maps) && details.MapsAccess == WslAccess::Gone)
+		|| (has(WslDetailKind::Environment) && details.EnvironmentAccess == WslAccess::Gone)
+		|| (has(WslDetailKind::Memory) && details.MemoryAccess == WslAccess::Gone)) {
 		SetExited();
 		return;
 	}
@@ -360,6 +370,12 @@ void CWslProcessSheet::Apply(WslFrame const& frame) {
 	if (has(WslDetailKind::Maps))
 		if (auto page = m_Modules->GetPage())
 			page->Update(details);
+	if (has(WslDetailKind::Environment))
+		if (auto page = m_Environment->GetPage())
+			page->Update(details);
+	if (has(WslDetailKind::Memory))
+		if (auto page = m_Memory->GetPage())
+			page->Update(details);
 }
 
 void CWslProcessSheet::SetExited() {
@@ -369,9 +385,11 @@ void CWslProcessSheet::SetExited() {
 	KillTimer(PollTimerId);
 	m_Monitor.Stop();
 	m_General->SetExited();
-	m_Files->SetExited();
-	m_Modules->SetExited();
+	m_Environment->SetExited();
+	m_Memory->SetExited();
 	m_Threads->SetExited();
+	m_Modules->SetExited();
+	m_Files->SetExited();
 }
 
 void ShowWslProcessProperties(WslProcessProperties props) {

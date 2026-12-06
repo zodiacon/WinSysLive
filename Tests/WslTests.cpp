@@ -271,6 +271,7 @@ TEST(Wsl_FileFlagsAndRequestLine) {
 	CHECK_EQ(WslProtocol::RequestLine(true), std::string("t - 0\n"));
 	CHECK_EQ(WslProtocol::RequestLine(false, 1816, WslDetailKind::Maps | WslDetailKind::Threads), std::string("- mh 1816\n"));
 	CHECK_EQ(WslProtocol::RequestLine(true, 300, WslDetailKind::Files), std::string("t f 300\n"));
+	CHECK_EQ(WslProtocol::RequestLine(false, 7, WslDetailKind::Memory | WslDetailKind::Environment | WslDetailKind::Threads), std::string("- hes 7\n"));
 	// no process, or nothing asked: no details
 	CHECK_EQ(WslProtocol::RequestLine(false, 0, WslDetailKind::Maps), std::string("- - 0\n"));
 	CHECK_EQ(WslProtocol::RequestLine(false, 5, WslDetailKind::None), std::string("- - 0\n"));
@@ -415,6 +416,96 @@ TEST(Wsl_ParseFrameDetailsAccess) {
 	CHECK(!WslProtocol::ParseFrame(WithFrameEnd("#M 1\n5ab5d6418000-5ab5d6420000 r--p 00000000 08:30 1 /x\n"), system).has_value());
 }
 
+TEST(Wsl_ParseRegionLine) {
+	WslRegion r;
+	CHECK(WslProtocol::ParseRegionLine("Rss:                  36 kB", r));
+	CHECK(WslProtocol::ParseRegionLine("Pss:                  11 kB", r));
+	CHECK(WslProtocol::ParseRegionLine("Shared_Clean:         36 kB", r));
+	CHECK(WslProtocol::ParseRegionLine("Private_Dirty:         8 kB", r));
+	CHECK(WslProtocol::ParseRegionLine("Swap:                  4 kB", r));
+	CHECK(WslProtocol::ParseRegionLine("VmFlags: rd ex mr mw me sd ", r));
+	// known lines that aren't kept
+	CHECK(WslProtocol::ParseRegionLine("KernelPageSize:        4 kB", r));
+	CHECK(WslProtocol::ParseRegionLine("Pss_Dirty:             0 kB", r));
+	CHECK_EQ(r.Rss, 36ull * 1024);
+	CHECK_EQ(r.Pss, 11ull * 1024);
+	CHECK_EQ(r.Shared(), 36ull * 1024);
+	CHECK_EQ(r.Private(), 8ull * 1024);
+	CHECK_EQ(r.Swap, 4ull * 1024);
+	CHECK_EQ(r.Flags, std::wstring(L"rd ex mr mw me sd"));
+	// not a region's line: no colon, no kB
+	CHECK(!WslProtocol::ParseRegionLine("5646f6c6c000-5646f6c75000 r--p 00000000 08:40 22209 /x", r));
+	CHECK(!WslProtocol::ParseRegionLine("THPeligible:           0", r));
+}
+
+TEST(Wsl_ParseFrameEnvironmentAndMemory) {
+	WslSystem system;
+	WslProtocol::ParseHeader(Header, system);
+	auto frame = WslProtocol::ParseFrame(WithFrameEnd(
+		"#V 1816\n"
+		"=container=wsl\n"
+		"=PATH=/usr/bin:/bin\n"
+		"=MULTI=first\n"
+		"=second line\n"
+		"=EMPTY=\n"
+		"=EQUALS=a=b\n"
+		"#Q 1816\n"
+		"5646f6c6c000-5646f6c75000 r--p 00000000 08:40 22209                      /usr/lib/systemd/systemd\n"
+		"Size:                 36 kB\n"
+		"Rss:                  36 kB\n"
+		"Pss:                  11 kB\n"
+		"Shared_Clean:         36 kB\n"
+		"Private_Dirty:         0 kB\n"
+		"THPeligible:           0\n"
+		"VmFlags: rd mr mw me sd \n"
+		"5ab5fed93000-5ab5ff06c000 rw-p 00000000 00:00 0                          [heap]\n"
+		"Size:               2916 kB\n"
+		"Rss:                 400 kB\n"
+		"Private_Dirty:       400 kB\n"
+		"Anonymous:           400 kB\n"
+		"Swap:                 12 kB\n"
+		"VmFlags: rd wr mr mw me ac sd \n"
+		"#E\n"), system);
+	CHECK(frame && frame->Details);
+	if (!frame || !frame->Details)
+		return;
+	auto& d = *frame->Details;
+	CHECK_EQ(d.Pid, 1816u);
+	CHECK(d.Kinds == (WslDetailKind::Environment | WslDetailKind::Memory));
+	CHECK(d.EnvironmentAccess == WslAccess::Ok && d.MemoryAccess == WslAccess::Ok);
+	// in the process's order; a value's line break kept; a value with '=' whole
+	CHECK_EQ(d.Environment.size(), size_t(5));
+	if (d.Environment.size() == 5) {
+		CHECK_EQ(d.Environment[0].first, std::wstring(L"container"));
+		CHECK_EQ(d.Environment[0].second, std::wstring(L"wsl"));
+		CHECK_EQ(d.Environment[2].first, std::wstring(L"MULTI"));
+		CHECK_EQ(d.Environment[2].second, std::wstring(L"first\nsecond line"));
+		CHECK_EQ(d.Environment[3].second, std::wstring());
+		CHECK_EQ(d.Environment[4].second, std::wstring(L"a=b"));
+	}
+	CHECK_EQ(d.Regions.size(), size_t(2));
+	if (d.Regions.size() == 2) {
+		auto& code = d.Regions[0];
+		CHECK_EQ(code.Mapping.Path, std::wstring(L"/usr/lib/systemd/systemd"));
+		CHECK_EQ(code.Rss, 36ull * 1024);
+		CHECK_EQ(code.Pss, 11ull * 1024);
+		CHECK_EQ(code.Shared(), 36ull * 1024);
+		CHECK_EQ(code.Flags, std::wstring(L"rd mr mw me sd"));
+		auto& heap = d.Regions[1];
+		CHECK_EQ(heap.Mapping.Path, std::wstring(L"[heap]"));
+		CHECK_EQ(heap.Mapping.End - heap.Mapping.Start, 2916ull * 1024);
+		CHECK_EQ(heap.Private(), 400ull * 1024);
+		CHECK_EQ(heap.Anonymous, 400ull * 1024);
+		CHECK_EQ(heap.Swap, 12ull * 1024);
+	}
+	// not allowed (the helper not root: "=#A" from the environment's sed), and gone
+	frame = WslProtocol::ParseFrame(WithFrameEnd("#V 1\n=#A\n#Q 1\n#A\n#E\n"), system);
+	CHECK(frame && frame->Details && frame->Details->EnvironmentAccess == WslAccess::Denied && frame->Details->MemoryAccess == WslAccess::Denied);
+	CHECK(frame && frame->Details && frame->Details->Environment.empty() && frame->Details->Regions.empty());
+	frame = WslProtocol::ParseFrame(WithFrameEnd("#V 4242\n#G\n#Q 4242\n#G\n#E\n"), system);
+	CHECK(frame && frame->Details && frame->Details->EnvironmentAccess == WslAccess::Gone && frame->Details->MemoryAccess == WslAccess::Gone);
+}
+
 TEST(Wsl_LiveHelper) {
 	auto running = WslDistros::GetRunning();
 	if (!running || running->empty()) {
@@ -508,9 +599,22 @@ TEST(Wsl_LiveDetails) {
 			// root sees where init sleeps
 			CHECK(std::ranges::any_of(d->Threads, [](auto& t) { return !t.WaitChannel.empty(); }));
 		}
+		// its environment and memory
+		auto more = WslDetailKind::Environment | WslDetailKind::Memory;
+		d = details(root, 1, more);
+		CHECK(d && d->Kinds == more && d->EnvironmentAccess == WslAccess::Ok && d->MemoryAccess == WslAccess::Ok);
+		if (d) {
+			uint64_t rss = 0;
+			for (auto& r : d->Regions)
+				rss += r.Rss;
+			printf("  PID 1's environment: %zu variables; memory: %zu regions, %llu K resident\n", d->Environment.size(), d->Regions.size(), rss / 1024);
+			CHECK(!d->Regions.empty() && rss > 0);
+			CHECK(std::ranges::all_of(d->Environment, [](auto& v) { return !v.first.empty(); }));
+		}
 		// a PID nothing has
-		d = details(root, 99999999, all);
+		d = details(root, 99999999, all | more);
 		CHECK(d && d->MapsAccess == WslAccess::Gone && d->FilesAccess == WslAccess::Gone && d->ThreadsAccess == WslAccess::Gone);
+		CHECK(d && d->EnvironmentAccess == WslAccess::Gone && d->MemoryAccess == WslAccess::Gone);
 	}
 	WslProcessMonitor user;
 	CHECK(user.Start(distro));
@@ -522,6 +626,9 @@ TEST(Wsl_LiveDetails) {
 		CHECK(d->MapsAccess != WslAccess::Gone);
 		CHECK(d->FilesAccess == d->MapsAccess);
 		CHECK(d->MapsAccess != WslAccess::Denied || (d->Mappings.empty() && d->Files.empty()));
+		// init's environment and smaps are as its maps
+		auto e = details(user, 1, WslDetailKind::Environment | WslDetailKind::Memory);
+		CHECK(e && e->EnvironmentAccess == d->MapsAccess && e->MemoryAccess == d->MapsAccess);
 		// the threads' stat is anyone's
 		CHECK(d->ThreadsAccess == WslAccess::Ok && !d->Threads.empty());
 	}
