@@ -506,6 +506,91 @@ TEST(Wsl_ParseFrameEnvironmentAndMemory) {
 	CHECK(frame && frame->Details && frame->Details->EnvironmentAccess == WslAccess::Gone && frame->Details->MemoryAccess == WslAccess::Gone);
 }
 
+TEST(Wsl_TerminalAndLinks) {
+	// the kernel's device numbers: major in bits 8-19, minor in bits 0-7 and 20-31
+	CHECK_EQ(WslProtocol::TerminalName(0), std::wstring());
+	CHECK_EQ(WslProtocol::TerminalName(34817), std::wstring(L"pts/1"));
+	CHECK_EQ(WslProtocol::TerminalName((137 << 8) | 44), std::wstring(L"pts/300"));
+	CHECK_EQ(WslProtocol::TerminalName((4 << 8) | 1), std::wstring(L"tty1"));
+	CHECK_EQ(WslProtocol::TerminalName((4 << 8) | 64), std::wstring(L"ttyS0"));
+	CHECK_EQ(WslProtocol::TerminalName((5 << 8) | 1), std::wstring(L"console"));
+	CHECK_EQ(WslProtocol::TerminalName(229 << 8), std::wstring(L"hvc0"));
+	CHECK_EQ(WslProtocol::TerminalName((136 << 8) | (1 << 20)), std::wstring(L"pts/256"));
+
+	auto link = WslProtocol::ParseLinkLine("lrwxrwxrwx 1 0 0 0 Dec  5 15:36 /proc/1/exe -> /usr/lib/systemd/systemd");
+	CHECK(link && link->Pid == 1 && link->Name == "exe" && link->Target == L"/usr/lib/systemd/systemd");
+	link = WslProtocol::ParseLinkLine("lrwxrwxrwx 1 1000 1000 0 Dec  5 20:25 /proc/302/cwd -> /home/zodia/my files");
+	CHECK(link && link->Pid == 302 && link->Name == "cwd" && link->Target == L"/home/zodia/my files");
+	link = WslProtocol::ParseLinkLine("lrwxrwxrwx 1 0 0 0 Dec  5 20:25 /proc/1/ns/pid -> pid:[4026532235]");
+	CHECK(link && link->Name == "ns/pid" && link->Target == L"pid:[4026532235]");
+	// a link that can't be read (a kernel thread's exe, another user's when not root): no target
+	CHECK(!WslProtocol::ParseLinkLine("lrwxrwxrwx 1 0 0 0 Dec  5 20:25 /proc/2/exe"));
+	CHECK(!WslProtocol::ParseLinkLine("total 0"));
+}
+
+TEST(Wsl_ParseFrameStatusLinksCgroup) {
+	WslSystem system;
+	WslProtocol::ParseHeader(Header, system);
+	auto text = std::string(Frame);
+	// the memory lines among the Uid lines, as grep -H prints them
+	// a process with a group of its own in another's session, on a terminal (pts/1)
+	text.insert(text.find("#U\n"),
+		"400 (vim) S 300 400 300 34817 400 4194560 10 0 0 0 0 0 0 0 20 0 1 0 900200 2957312 300 18446744073709551615 1 1 0 0 0 0 0 0 0 0 0 0 17 3 0 0 0 0 0 0 0 0 0 0 0 0 0\n");
+	auto at = text.find("#C\n");
+	text.insert(at,
+		"/proc/1/status:RssAnon:\t    3772 kB\n"
+		"/proc/1/status:RssFile:\t   12152 kB\n"
+		"/proc/1/status:RssShmem:\t       4 kB\n"
+		"/proc/1/status:VmSwap:\t      16 kB\n"
+		"/proc/1816/status:RssAnon:\t     544 kB\n"
+		"#L\n"
+		"lrwxrwxrwx 1 0 0 0 Dec  5 20:25 /proc/1/cwd -> /\n"
+		"lrwxrwxrwx 1 0 0 0 Dec  5 15:36 /proc/1/exe -> /usr/lib/systemd/systemd\n"
+		"lrwxrwxrwx 1 0 0 0 Dec  5 20:25 /proc/1/ns/pid -> pid:[4026532235]\n"
+		"lrwxrwxrwx 1 0 0 0 Dec  5 20:25 /proc/2/exe -> /init\n"
+		"lrwxrwxrwx 1 0 0 0 Dec  5 20:25 /proc/300/exe -> /usr/bin/tmux (deleted)\n"
+		"lrwxrwxrwx 1 0 0 0 Dec  5 20:25 /proc/300/ns/pid -> pid:[4026532999]\n"
+		"lrwxrwxrwx 1 0 0 0 Dec  5 20:25 /proc/301/exe\n"
+		"#O\n"
+		"/proc/1/cgroup:0::/init.scope\n"
+		"/proc/300/cgroup:0::/user.slice/user-1000.slice/session-c1.scope\n");
+	auto frame = WslProtocol::ParseFrame(text, system);
+	CHECK(frame.has_value());
+	if (!frame)
+		return;
+	auto find = [&](uint32_t pid) -> WslProcess const* {
+		auto it = std::ranges::find(frame->Processes, pid, &WslProcess::Pid);
+		return it == frame->Processes.end() ? nullptr : &*it;
+	};
+	auto init = find(1), wsl = find(2), tmux = find(300), zombie = find(301), polkitd = find(1816);
+	CHECK(init && wsl && tmux && zombie && polkitd);
+	if (!init || !wsl || !tmux || !zombie || !polkitd)
+		return;
+	// the Uid lines still give the users
+	CHECK_EQ(init->User, std::wstring(L"root"));
+	CHECK(init->HasMemory && init->RssAnon == 3772ull * 1024 && init->RssFile == 12152ull * 1024 && init->RssShmem == 4096 && init->Swap == 16ull * 1024);
+	CHECK(polkitd->HasMemory && polkitd->RssAnon == 544ull * 1024 && polkitd->RssFile == 0);
+	CHECK(!zombie->HasMemory);
+	CHECK_EQ(init->Executable, std::wstring(L"/usr/lib/systemd/systemd"));
+	CHECK_EQ(init->WorkingDirectory, std::wstring(L"/"));
+	CHECK_EQ(init->PidNamespace, 4026532235ull);
+	CHECK_EQ(init->Cgroup, std::wstring(L"/init.scope"));
+	CHECK(!init->IsWslInit() && wsl->IsWslInit());
+	CHECK_EQ(tmux->Executable, std::wstring(L"/usr/bin/tmux (deleted)"));
+	CHECK_EQ(tmux->PidNamespace, 4026532999ull);
+	CHECK_EQ(tmux->Cgroup, std::wstring(L"/user.slice/user-1000.slice/session-c1.scope"));
+	CHECK(zombie->Executable.empty() && zombie->Cgroup.empty() && zombie->PidNamespace == 0);
+	// the stat's process group, session and terminal
+	CHECK(tmux->ProcessGroup == 300 && tmux->Session == 300 && tmux->Terminal == 0);
+	CHECK(polkitd->ProcessGroup == 1816 && polkitd->Session == 1816);
+	// a shell's child: its own group, the shell's session, its terminal
+	auto vim = find(400);
+	CHECK(vim && vim->ProcessGroup == 400 && vim->Session == 300);
+	CHECK(vim && WslProtocol::TerminalName(vim->Terminal) == L"pts/1");
+	// the command lines after the new sections, as before
+	CHECK_EQ(tmux->CommandLine, std::wstring(L"tmux new -s work"));
+}
+
 TEST(Wsl_LiveHelper) {
 	auto running = WslDistros::GetRunning();
 	if (!running || running->empty()) {

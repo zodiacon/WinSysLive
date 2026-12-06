@@ -109,6 +109,7 @@ public:
 private:
 	enum class Column {
 		Name, Pid, ParentPid, User, State, Cpu, CpuTime, Threads, Resident, Virtual, StartTime, CommandLine, Processes,
+		Private, Shared, Swap, Executable, WorkingDirectory, ProcessGroup, Session, Terminal, Cgroup, PidNamespace,
 		_Count
 	};
 

@@ -115,7 +115,14 @@ void CWslGeneralPage::Fill() {
 	add(L"Distribution", m_Props.Distro);
 	add(L"State", m_Exited ? L"Exited" : WslProtocol::StateName(p.State));
 	add(L"Command line", p.CommandLine);
+	add(L"Executable", p.IsWslInit() ? p.Executable + L" (WSL's own)" : p.Executable);
+	add(L"Current directory", p.WorkingDirectory);
 	add(L"Start time", m_Props.StartTime ? FormatHelper::FormatDateTime(m_Props.StartTime) : L"");
+	add(L"Process group", std::to_wstring(p.ProcessGroup));
+	add(L"Session", std::to_wstring(p.Session));
+	add(L"Terminal", WslProtocol::TerminalName(p.Terminal));
+	add(L"Control group", p.Cgroup);
+	add(L"PID namespace", p.PidNamespace ? std::to_wstring(p.PidNamespace) : L"");
 
 	header(L"Scheduling");
 	add(L"Priority", std::to_wstring(p.Priority));
@@ -133,6 +140,12 @@ void CWslGeneralPage::Fill() {
 	header(L"Memory");
 	add(L"Resident", FormatHelper::FormatSize(p.ResidentBytes));
 	add(L"Virtual size", FormatHelper::FormatSize(p.VirtualBytes));
+	if (p.HasMemory) {
+		add(L"Private (anonymous)", FormatHelper::FormatSize(p.RssAnon));
+		add(L"File-backed", FormatHelper::FormatSize(p.RssFile));
+		add(L"Shared memory", FormatHelper::FormatSize(p.RssShmem));
+		add(L"Swapped out", FormatHelper::FormatSize(p.Swap));
+	}
 
 	m_Rows = std::move(rows);
 	m_List.SetItemCountEx((int)m_Rows.size(), LVSICF_NOSCROLL | LVSICF_NOINVALIDATEALL);

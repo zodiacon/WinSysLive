@@ -31,6 +31,17 @@ namespace {
 		{ L"Start Time", L"StartTime", 150, LVCFMT_LEFT, true },
 		{ L"Command Line", L"CommandLine", 400, LVCFMT_LEFT, true },
 		{ L"Processes", L"Processes", 75, LVCFMT_RIGHT, false },
+		// from /proc/<pid>/status: anonymous resident memory (private), file-backed and shared memory, swapped out
+		{ L"Private", L"Private", 90, LVCFMT_RIGHT, true, false, nullptr, 1 },
+		{ L"Shared", L"Shared", 90, LVCFMT_RIGHT, false },
+		{ L"Swap", L"Swap", 80, LVCFMT_RIGHT, false },
+		{ L"Executable", L"Executable", 250, LVCFMT_LEFT, false },
+		{ L"Current Directory", L"Cwd", 200, LVCFMT_LEFT, false },
+		{ L"Process Group", L"ProcessGroup", 85, LVCFMT_RIGHT, false },
+		{ L"Session", L"Session", 70, LVCFMT_RIGHT, false },
+		{ L"Terminal", L"Terminal", 70, LVCFMT_LEFT, false },
+		{ L"Control Group", L"Cgroup", 250, LVCFMT_LEFT, false },
+		{ L"PID Namespace", L"PidNamespace", 115, LVCFMT_RIGHT, false },
 	};
 
 	const auto PollInterval = std::chrono::seconds(5);
@@ -714,6 +725,16 @@ std::wstring CWslView::GetColumnText(Row const& row, Column column) const {
 		case Column::Virtual: return FormatHelper::FormatSize(p.VirtualBytes);
 		case Column::StartTime: return row.StartTime ? FormatHelper::FormatDateTime(row.StartTime) : L"";
 		case Column::CommandLine: return p.CommandLine;
+		case Column::Private: return p.HasMemory ? FormatHelper::FormatSize(p.RssAnon) : L"";
+		case Column::Shared: return p.HasMemory ? FormatHelper::FormatSize(p.RssFile + p.RssShmem) : L"";
+		case Column::Swap: return p.HasMemory && p.Swap ? FormatHelper::FormatSize(p.Swap) : L"";
+		case Column::Executable: return p.Executable;
+		case Column::WorkingDirectory: return p.WorkingDirectory;
+		case Column::ProcessGroup: return std::to_wstring(p.ProcessGroup);
+		case Column::Session: return std::to_wstring(p.Session);
+		case Column::Terminal: return WslProtocol::TerminalName(p.Terminal);
+		case Column::Cgroup: return p.Cgroup;
+		case Column::PidNamespace: return p.PidNamespace ? std::to_wstring(p.PidNamespace) : L"";
 	}
 	return L"";
 }
@@ -740,6 +761,10 @@ LRESULT CWslView::OnCustomDraw(int /*idCtrl*/, LPNMHDR hdr, BOOL& bHandled) {
 		else if (row.NewTicks > 0) {
 			cd->clrTextBk = dark ? RGB(0, 96, 0) : RGB(160, 255, 160);
 			cd->clrText = dark ? RGB(255, 255, 255) : RGB(0, 0, 0);
+		}
+		else if (!row.IsThread && row.Process.IsWslInit()) {
+			// WSL's own (its init, plan9, SessionLeader, Relay: /init), muted as the system's are
+			cd->clrText = dark ? RGB(140, 160, 200) : RGB(70, 90, 150);
 		}
 		return CDRF_NEWFONT;
 	}
@@ -804,6 +829,12 @@ int CWslView::CompareRows(Row& r1, Row& r2) const {
 			case Column::Threads: return compare(p1.Threads, p2.Threads);
 			case Column::Resident: return compare(p1.ResidentBytes, p2.ResidentBytes);
 			case Column::Virtual: return compare(p1.VirtualBytes, p2.VirtualBytes);
+			case Column::Private: return compare(p1.RssAnon, p2.RssAnon);
+			case Column::Shared: return compare(p1.RssFile + p1.RssShmem, p2.RssFile + p2.RssShmem);
+			case Column::Swap: return compare(p1.Swap, p2.Swap);
+			case Column::ProcessGroup: return compare(p1.ProcessGroup, p2.ProcessGroup);
+			case Column::Session: return compare(p1.Session, p2.Session);
+			case Column::PidNamespace: return compare(p1.PidNamespace, p2.PidNamespace);
 			case Column::StartTime: return compare(r1.StartTime, r2.StartTime);
 		}
 	}
