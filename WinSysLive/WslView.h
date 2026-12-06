@@ -80,6 +80,7 @@ public:
 		COMMAND_HANDLER(IDC_VIEW_FILTER, EN_CHANGE, OnFilterChanged)
 		// the toolbar's, which comes to the view itself (through the rebar), not routed by the frame
 		COMMAND_ID_HANDLER(ID_WSL_SHOWTHREADS, OnShowThreads)
+		COMMAND_ID_HANDLER(ID_WSL_FINDFILES, OnFindFiles)
 		NOTIFY_CODE_HANDLER(TLVN_GETDISPINFO, OnGetDispInfo)
 		NOTIFY_CODE_HANDLER(TLVN_SORT, OnSort)
 		NOTIFY_CODE_HANDLER(TLVN_SELCHANGED, OnSelectionChanged)
@@ -185,6 +186,7 @@ private:
 	LRESULT OnFind(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnFilterChanged(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnShowThreads(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
+	LRESULT OnFindFiles(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnToggleLowerPane(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnSelectionChanged(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
 	LRESULT OnTimer(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/);
@@ -227,6 +229,10 @@ private:
 	void ShowContextMenu(Row const& row, POINT pt);
 	// a distribution's: Open Shell, Start, Terminate, Set as Default, Shut Down WSL
 	void ShowDistroMenu(Row const& row, POINT pt);
+	// Find Files (CWslFindDlg): selected, the distribution to search (else all running); Go to Process selects its row
+	void FindFiles(std::wstring const& selected);
+	// a process's row, the filter cleared if it hides it; false if it's not in the tree (gone since)
+	bool SelectProcess(std::wstring const& distro, uint32_t pid);
 	// runs a distribution action (WslDistros) on a thread of its own, as wsl.exe may take seconds; its failure is said
 	// when it ends (WM_WSL_ACTION), and which distributions run is asked again at once
 	void RunAction(std::wstring what, std::function<bool(std::wstring&)> action);
@@ -251,6 +257,7 @@ private:
 	CFilterBox m_Filter;
 	// node-based maps: Row* (the items' data) stays valid
 	std::unordered_map<std::wstring, Row> m_Distros;
+	std::wstring m_FindText;	// Find Files' last search
 	std::unordered_map<Key, Row, KeyHash> m_Processes;
 	std::unordered_map<Key, Row, KeyHash> m_Threads;	// apart: a main thread's ID and start are its process's
 	bool m_ShowThreads{ false };

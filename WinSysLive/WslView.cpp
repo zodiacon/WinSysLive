@@ -6,6 +6,7 @@
 #include "WslProcessSheet.h"
 #include "WslReniceDlg.h"
 #include "WslDistroSheet.h"
+#include "WslFindDlg.h"
 #include "FormatHelper.h"
 #include "Highlight.h"
 #include "AppSettings.h"
@@ -51,6 +52,7 @@ namespace {
 	// the toolbar right of the filter box
 	const ToolBarButtonInfo s_BarButtons[] = {
 		{ ID_WSL_SHOWTHREADS, IDI_THREADS, BTNS_CHECK | BTNS_AUTOSIZE, L"Show Threads" },
+		{ ID_WSL_FINDFILES, IDI_FILE, BTNS_AUTOSIZE, L"Find Files" },
 	};
 	const int BarImageSize = 16;	// at 96 DPI
 }
@@ -175,6 +177,39 @@ void CWslView::LayoutBar() {
 		}
 	}
 	UpdateLayout();
+}
+
+LRESULT CWslView::OnFindFiles(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+	FindFiles({});
+	return 0;
+}
+
+void CWslView::FindFiles(std::wstring const& selected) {
+	std::vector<std::wstring> running;
+	for (auto& [name, row] : m_Distros)
+		if (row.Running)
+			running.push_back(name);
+	std::ranges::sort(running, [](auto& a, auto& b) { return ::_wcsicmp(a.c_str(), b.c_str()) < 0; });
+	CWslFindDlg dlg(std::move(running), m_FindText, selected);
+	auto result = dlg.DoModal(m_hWnd);
+	m_FindText = dlg.GetText();
+	if (result == IDOK && dlg.GetTarget() && !SelectProcess(dlg.GetTarget()->Distro, dlg.GetTarget()->Pid))
+		AtlMessageBox(m_hWnd, L"The process isn't there anymore.", IDR_MAINFRAME, MB_ICONINFORMATION);
+}
+
+bool CWslView::SelectProcess(std::wstring const& distro, uint32_t pid) {
+	for (auto& [key, row] : m_Processes) {
+		if (row.Distro != distro || row.Process.Pid != pid || row.Exited)
+			continue;
+		if (!row.Item && !m_Filter.GetText().empty())
+			m_Filter.Clear();
+		if (!row.Item)
+			return false;
+		m_Tree.SelectItem(row.Item);
+		m_Tree.SetFocus();
+		return true;
+	}
+	return false;
 }
 
 LRESULT CWslView::OnShowThreads(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
@@ -896,7 +931,7 @@ LRESULT CWslView::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam,
 }
 
 void CWslView::ShowDistroMenu(Row const& row, POINT pt) {
-	enum { Properties = 1, OpenShell, Start, Terminate, SetDefault, Shutdown, Copy };
+	enum { Properties = 1, OpenShell, Start, Terminate, SetDefault, Shutdown, Copy, Find };
 	auto& d = row.Info;
 	bool busy = m_ActionsRunning > 0;
 	CMenu menu;
@@ -904,6 +939,7 @@ void CWslView::ShowDistroMenu(Row const& row, POINT pt) {
 	menu.AppendMenu(MF_STRING, Properties, L"P&roperties...\tAlt+Enter");
 	menu.SetMenuDefaultItem(Properties);
 	menu.AppendMenu(MF_STRING, OpenShell, L"Open &Shell");
+	menu.AppendMenu(MF_STRING | (row.Running ? 0 : MF_GRAYED), Find, L"&Find Files...");
 	menu.AppendMenu(MF_SEPARATOR);
 	menu.AppendMenu(MF_STRING | (!row.Running && !busy ? 0 : MF_GRAYED), Start, L"S&tart");
 	menu.AppendMenu(MF_STRING | (row.Running && !busy ? 0 : MF_GRAYED), Terminate, L"Ter&minate...");
@@ -949,6 +985,9 @@ void CWslView::ShowDistroMenu(Row const& row, POINT pt) {
 			OnCopy(0, 0, nullptr, handled);
 			break;
 		}
+		case Find:
+			FindFiles(name);
+			break;
 	}
 }
 

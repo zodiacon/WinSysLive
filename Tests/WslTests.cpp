@@ -858,6 +858,75 @@ TEST(Wsl_LiveDistroDetails) {
 	CHECK(it->DefaultUid == 0 || !details.DefaultUser.empty());
 }
 
+// the find script's output as kali-linux printed it
+TEST(Wsl_ParseFindOutput) {
+	const char output[] =
+		"#S 56194\n"
+		"#P 1 systemd\n"
+		"total 0\n"
+		"#X\n"
+		"#P 302 bash\n"
+		"total 0\n"
+		"lrwx------ 1 pavel pavel 64 Dec  5 19:47 0 -> /dev/pts/1\n"
+		"lrwx------ 1 pavel pavel 64 Dec  5 19:47 255 -> /dev/pts/1\n"
+		"l-wx------ 1 pavel pavel 64 Dec  5 19:47 3 -> /var/log/My Log.txt\n"
+		"#X\n"
+		"\n"
+		"[heap]\n"
+		"[stack]\n"
+		"/usr/bin/bash\n"
+		"/usr/lib/x86_64-linux-gnu/libc.so.6\n"
+		"[vdso]\n"
+		"#P 400 tmux: server\n"
+		"lrwx------ 1 root root 64 Dec  5 19:47 4 -> socket:[13363]\n"
+		"#X\n"
+		"/usr/lib/x86_64-linux-gnu/libc.so.6\n"
+		"#P 56194 sh\n"
+		"lr-x------ 1 root root 64 Dec  5 19:47 0 -> /usr/lib/x86_64-linux-gnu/libc.so.6\n"
+		"#X\n"
+		"/usr/lib/x86_64-linux-gnu/libc.so.6\n"
+		"#E\n";
+	// libc: the two processes' mappings, not the script's shell's
+	auto found = WslDistros::ParseFindOutput(output, L"LIBC.so");
+	CHECK(found && found->size() == 2);
+	if (found && found->size() == 2) {
+		CHECK((*found)[0].Pid == 302 && (*found)[0].Mapped && (*found)[0].ProcessName == L"bash");
+		CHECK((*found)[1].Pid == 400 && (*found)[1].ProcessName == L"tmux: server");
+	}
+	// a descriptor, with a space in its path
+	found = WslDistros::ParseFindOutput(output, L"my log");
+	CHECK(found && found->size() == 1 && !(*found)[0].Mapped && (*found)[0].Fd == 3 && (*found)[0].Path == L"/var/log/My Log.txt");
+	found = WslDistros::ParseFindOutput(output, L"socket:[");
+	CHECK(found && found->size() == 1 && (*found)[0].Pid == 400 && (*found)[0].Fd == 4);
+	// everything: no pseudo-paths, no empty ones
+	found = WslDistros::ParseFindOutput(output, L"");
+	// bash's three descriptors and two files, tmux's socket and libc
+	CHECK(found && found->size() == 7);
+	CHECK(found && std::ranges::none_of(*found, [](auto& f) { return f.Path.empty() || f.Path.starts_with(L'[') || f.Pid == 56194; }));
+	// nothing matches: complete, empty
+	found = WslDistros::ParseFindOutput(output, L"no such file");
+	CHECK(found && found->empty());
+	// cut short, or wsl.exe's message: not an answer
+	CHECK(!WslDistros::ParseFindOutput("#S 1\n#P 2 x\n", L""));
+	CHECK(!WslDistros::ParseFindOutput("There is no distribution with the supplied name.\r\n", L""));
+}
+
+TEST(Wsl_LiveFindFiles) {
+	auto running = WslDistros::GetRunning();
+	if (!running || running->empty()) {
+		printf("  no running distribution\n");
+		return;
+	}
+	std::vector<WslFoundFile> found;
+	std::wstring error;
+	CHECK(WslDistros::FindFiles(running->front(), L"libc.so", found, error));
+	auto mapped = std::ranges::count_if(found, [](auto& f) { return f.Mapped; });
+	printf("  libc.so in %ls: %zu found, %lld mapped\n", running->front().c_str(), found.size(), (long long)mapped);
+	CHECK(mapped > 0);
+	CHECK(std::ranges::all_of(found, [](auto& f) { return f.Pid != 0 && !f.ProcessName.empty(); }));
+	CHECK(!WslDistros::FindFiles(L"WinSysLive-no-such-distro", L"x", found, error) && !error.empty());
+}
+
 TEST(Wsl_LiveHelper) {
 	auto running = WslDistros::GetRunning();
 	if (!running || running->empty()) {

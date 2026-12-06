@@ -409,6 +409,7 @@
     <ClCompile Include="SheetThread.cpp" />
     <ClCompile Include="WslProcessSheet.cpp" />
     <ClCompile Include="WslDistroSheet.cpp" />
+    <ClCompile Include="WslFindDlg.cpp" />
     <ClCompile Include="WslReniceDlg.cpp" />
     <ClCompile Include="WslEnvironmentPage.cpp" />
     <ClCompile Include="WslMemoryPage.cpp" />
@@ -580,6 +581,7 @@
     <ClInclude Include="SectionList.h" />
     <ClInclude Include="WslProcessSheet.h" />
     <ClInclude Include="WslDistroSheet.h" />
+    <ClInclude Include="WslFindDlg.h" />
     <ClInclude Include="WslReniceDlg.h" />
     <ClInclude Include="WslEnvironmentPage.h" />
     <ClInclude Include="WslMemoryPage.h" />
