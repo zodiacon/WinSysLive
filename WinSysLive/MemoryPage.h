@@ -2,6 +2,7 @@
 
 #include <TreeListView/include/TreeListView.h>
 #include <wil/resource.h>
+#include <unordered_set>
 #include "ProcessPages.h"
 #include "MemoryDialogs.h"
 #include "MemoryStringsDlg.h"
@@ -10,7 +11,9 @@
 //
 // The Memory page: the process's address space (VirtualQueryEx) in a tree, each allocation's first region with the
 // allocation's other regions as its children. The Details column names a mapping's file, and the regions holding the
-// PEB and the threads' TEBs and stacks (with the 32-bit ones of a WOW64 process). The map is read when the page is first
+// PEB and the threads' TEBs and stacks (with the 32-bit ones of a WOW64 process). Flat List (the MemoryFlatList setting)
+// shows every region as a row of its own instead; committed and reserved rows have background colors of their own, free
+// ones none. The map is read when the page is first
 // shown and on Refresh. View (or a double-click on a region) opens the selected committed region's bytes in a modeless
 // dialog of its own (CMemoryRegionDlg), one a region, several open at once; their Edit toggles ask the page for the
 // handle to write with (OpenForWriting: confirmed once, as it opens the process for writing).
@@ -40,6 +43,8 @@ public:
 		COMMAND_ID_HANDLER(IDC_MEM_SAVE, OnSave)
 		COMMAND_ID_HANDLER(IDC_MEM_STRINGS, OnStrings)
 		COMMAND_ID_HANDLER(IDC_MEM_VIEW, OnView)
+		COMMAND_ID_HANDLER(IDC_MEM_FLAT, OnFlat)
+		NOTIFY_CODE_HANDLER(NM_CUSTOMDRAW, OnCustomDraw)
 		NOTIFY_CODE_HANDLER(TLVN_GETDISPINFO, OnGetDispInfo)
 		NOTIFY_CODE_HANDLER(TLVN_SELCHANGED, OnSelChanged)
 		NOTIFY_CODE_HANDLER(TLVN_ACTIVATE, OnActivate)
@@ -71,6 +76,8 @@ private:
 	LRESULT OnSelChanged(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
 	LRESULT OnActivate(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
 	LRESULT OnSort(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
+	LRESULT OnCustomDraw(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
+	LRESULT OnFlat(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnFind(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnGoTo(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnSave(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
@@ -104,6 +111,13 @@ private:
 	void Load(void const* select = nullptr);
 	// names the regions holding the PEB, and each thread's TEB and stack, in their Details
 	void LabelProcessStructures();
+	// the allocations (by their base) whose items are expanded
+	std::unordered_set<void const*> GetExpandedAllocations() const;
+	// fills the tree from m_Regions: flat, or an allocation's first region with its other regions as children (those
+	// expanded that were), sorted by the sort column
+	void FillTree(std::unordered_set<void const*> const& expanded);
+	// selects the region's item, expanding its allocation; nothing for SIZE_MAX
+	void SelectRegion(size_t index);
 	// the region at the address, or nullptr
 	Region* FindRegion(ULONG_PTR address);
 	// adds the text to the region's Details
@@ -136,4 +150,5 @@ private:
 	bool m_Loaded{ false };
 	int m_SortColumn{ -1 };	// a Column; -1: address order
 	bool m_SortAscending{ true };
+	bool m_Flat{ false };	// every region a top-level row
 };

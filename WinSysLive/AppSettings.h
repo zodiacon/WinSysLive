@@ -63,6 +63,7 @@ struct AppSettings : Settings {
 		SETTING(WslLowerPane, 0, SettingType::Bool);	// the WSL tab's lower pane (the selected process's details)
 		SETTING(WslSplitterPos, 60, SettingType::Int32);	// percent of the WSL tab's height for the tree
 		SETTING_STRING(WslThreadColumns, L"");	// the WSL tab's lower pane's Threads page
+		SETTING(MemoryFlatList, 0, SettingType::Bool);	// the process sheet's Memory page: every region a row, no allocations' tree
 		SETTING_STRING(WslFileColumns, L"");	// its File Descriptors page
 		SETTING_STRING(WslModuleColumns, L"");	// its Modules page
 		SETTING_STRING(WslEnvironmentColumns, L"");	// a Linux process's property sheet's Environment page
@@ -170,6 +171,7 @@ struct AppSettings : Settings {
 	DEF_SETTING(WslLowerPane, int)
 	DEF_SETTING(WslSplitterPos, int)
 	DEF_SETTING_STRING(WslThreadColumns)
+	DEF_SETTING(MemoryFlatList, int)
 	DEF_SETTING_STRING(WslFileColumns)
 	DEF_SETTING_STRING(WslModuleColumns)
 	DEF_SETTING_STRING(WslEnvironmentColumns)

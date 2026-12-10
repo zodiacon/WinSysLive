@@ -13,6 +13,7 @@
 #include <DpiHelper.h>
 #include <IconHelper.h>
 #include <map>
+#include "AppSettings.h"
 
 namespace {
 	// in Column order
@@ -72,6 +73,9 @@ LRESULT CProcMemoryPage::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /
 	// the TreeListView doesn't scale its column widths to a new DPI
 	ListViewHelper::EnableColumnDpiScaling(m_Tree.GetListCtrl());
 
+	m_Flat = AppSettings::Get().MemoryFlatList() != 0;
+	CheckDlgButton(IDC_MEM_FLAT, m_Flat ? BST_CHECKED : BST_UNCHECKED);
+
 	CRect rc;
 	GetDlgItem(IDC_MEM_REFRESH).GetWindowRect(&rc);
 	m_ButtonSize = rc.Size();
@@ -120,6 +124,10 @@ void CProcMemoryPage::Layout(int cx, int cy) {
 		GetDlgItem(id).SetWindowPos(nullptr, x, row, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 		x += m_ButtonSize.cx + gap;
 	}
+	// Flat List after them, centered on the row
+	CWindow flat(GetDlgItem(IDC_MEM_FLAT));
+	flat.GetWindowRect(&rc);
+	flat.SetWindowPos(nullptr, x + gap, row + (m_ButtonSize.cy - rc.Height()) / 2, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 	m_Tree.SetWindowPos(nullptr, margin, margin, (std::max)(0, cx - 2 * margin),
 		(std::max)(0, int(row - gap - margin)), SWP_NOZORDER | SWP_NOACTIVATE);
 }
@@ -143,11 +151,8 @@ LRESULT CProcMemoryPage::OnRefresh(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hW
 }
 
 void CProcMemoryPage::Load(void const* select) {
-	// the allocations expanded (by their base) stay expanded on a Refresh
-	std::unordered_set<void const*> expanded;
-	for (auto item : m_Items)
-		if (!m_Tree.GetParentItem(item) && m_Tree.GetChildItem(item) && m_Tree.IsExpanded(item))
-			expanded.insert(m_Regions[m_Tree.GetItemData(item)].Info.AllocationBase);
+	// the allocations expanded stay expanded on a Refresh
+	auto expanded = GetExpandedAllocations();
 
 	m_Tree.DeleteAllItems();
 	m_Regions.clear();
@@ -189,31 +194,11 @@ void CProcMemoryPage::Load(void const* select) {
 	}
 	LabelProcessStructures();
 
-	// an allocation's first region is a top-level item, its other regions (which follow it) its children
-	m_Tree.BeginUpdate();
-	HTLITEM parent = nullptr, selected = nullptr;
-	void const* parentBase = nullptr;
-	for (size_t i = 0; i < m_Regions.size(); i++) {
-		auto& info = m_Regions[i].Info;
-		bool child = info.State != MEM_FREE && parent && info.AllocationBase == parentBase && info.BaseAddress != info.AllocationBase;
-		auto item = m_Tree.InsertItem(child ? parent : TLV_ROOT, TLV_LAST, LPSTR_TEXTCALLBACK, -1, (LPARAM)i);
-		m_Items.push_back(item);
-		if (!child) {
-			parent = item;
-			parentBase = info.State == MEM_FREE ? nullptr : info.AllocationBase;
-		}
-		if (select && info.BaseAddress == select)
-			selected = item;
-	}
-	if (m_SortColumn >= 0)
-		Sort();
-	m_Tree.CollapseAll();
-	if (!expanded.empty())
-		for (auto item : m_Items)
-			if (!m_Tree.GetParentItem(item) && m_Tree.GetChildItem(item)
-				&& expanded.contains(m_Regions[m_Tree.GetItemData(item)].Info.AllocationBase))
-				m_Tree.Expand(item);
-	m_Tree.EndUpdate();
+	FillTree(expanded);
+	size_t selected = SIZE_MAX;
+	if (select)
+		if (auto it = std::ranges::find(m_Regions, select, [](Region const& r) { return (void const*)r.Info.BaseAddress; }); it != m_Regions.end())
+			selected = it - m_Regions.begin();
 
 	m_Summary = std::format(L"{} regions    Committed: {}    Reserved: {}", FormatHelper::FormatNumber(m_Regions.size()),
 		FormatHelper::FormatBytes(committed), FormatHelper::FormatBytes(reserved));
@@ -222,11 +207,95 @@ void CProcMemoryPage::Load(void const* select) {
 	SetNote(L"");
 	EnableButtons();
 
-	if (selected) {
-		if (auto p = m_Tree.GetParentItem(selected))
-			m_Tree.Expand(p);
-		m_Tree.SelectItem(selected);
+	SelectRegion(selected);
+}
+
+std::unordered_set<void const*> CProcMemoryPage::GetExpandedAllocations() const {
+	std::unordered_set<void const*> expanded;
+	for (auto item : m_Items)
+		if (!m_Tree.GetParentItem(item) && m_Tree.GetChildItem(item) && m_Tree.IsExpanded(item))
+			expanded.insert(m_Regions[m_Tree.GetItemData(item)].Info.AllocationBase);
+	return expanded;
+}
+
+void CProcMemoryPage::FillTree(std::unordered_set<void const*> const& expanded) {
+	// flat, the lines would join nothing
+	m_Tree.SetTreeLines(!m_Flat);
+	m_Tree.BeginUpdate();
+	m_Tree.DeleteAllItems();
+	m_Items.clear();
+	// flat: every region at the top level; else an allocation's first region is a top-level item, its other regions
+	// (which follow it) its children
+	HTLITEM parent = nullptr;
+	void const* parentBase = nullptr;
+	for (size_t i = 0; i < m_Regions.size(); i++) {
+		auto& info = m_Regions[i].Info;
+		bool child = !m_Flat && info.State != MEM_FREE && parent && info.AllocationBase == parentBase
+			&& info.BaseAddress != info.AllocationBase;
+		auto item = m_Tree.InsertItem(child ? parent : TLV_ROOT, TLV_LAST, LPSTR_TEXTCALLBACK, -1, (LPARAM)i);
+		m_Items.push_back(item);
+		if (!child) {
+			parent = item;
+			parentBase = info.State == MEM_FREE ? nullptr : info.AllocationBase;
+		}
 	}
+	if (m_SortColumn >= 0)
+		Sort();
+	m_Tree.CollapseAll();
+	if (!m_Flat && !expanded.empty())
+		for (auto item : m_Items)
+			if (!m_Tree.GetParentItem(item) && m_Tree.GetChildItem(item)
+				&& expanded.contains(m_Regions[m_Tree.GetItemData(item)].Info.AllocationBase))
+				m_Tree.Expand(item);
+	m_Tree.EndUpdate();
+}
+
+void CProcMemoryPage::SelectRegion(size_t index) {
+	if (index >= m_Items.size())
+		return;
+	auto item = m_Items[index];
+	if (auto p = m_Tree.GetParentItem(item))
+		m_Tree.Expand(p);
+	m_Tree.SelectItem(item);
+}
+
+LRESULT CProcMemoryPage::OnFlat(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+	bool flat = IsDlgButtonChecked(IDC_MEM_FLAT) == BST_CHECKED;
+	if (flat == m_Flat)
+		return 0;
+	auto selected = GetSelectedRegion();
+	auto index = selected ? size_t(selected - m_Regions.data()) : SIZE_MAX;
+	auto expanded = GetExpandedAllocations();
+	m_Flat = flat;
+	auto& settings = AppSettings::Get();
+	settings.MemoryFlatList(flat);
+	settings.Save();
+	FillTree(expanded);
+	SelectRegion(index);
+	EnableButtons();
+	return 0;
+}
+
+LRESULT CProcMemoryPage::OnCustomDraw(int /*idCtrl*/, LPNMHDR hdr, BOOL& bHandled) {
+	// the buttons' too
+	if (hdr->hwndFrom != m_Tree) {
+		bHandled = FALSE;
+		return 0;
+	}
+	auto cd = reinterpret_cast<NMTLVCUSTOMDRAW*>(hdr);
+	if (cd->nmcd.dwDrawStage == CDDS_PREPAINT)
+		return CDRF_NOTIFYITEMDRAW;
+	if ((cd->nmcd.dwDrawStage & CDDS_ITEMPREPAINT) == CDDS_ITEMPREPAINT && cd->hItem) {
+		auto index = (size_t)m_Tree.GetItemData(cd->hItem);
+		if (index < m_Regions.size()) {
+			bool dark = WTLHelper::IsDarkMode();
+			switch (m_Regions[index].Info.State) {
+				case MEM_COMMIT: cd->clrTextBk = dark ? RGB(28, 52, 80) : RGB(222, 238, 255); return CDRF_NEWFONT;
+				case MEM_RESERVE: cd->clrTextBk = dark ? RGB(74, 58, 26) : RGB(255, 242, 214); return CDRF_NEWFONT;
+			}
+		}
+	}
+	return CDRF_DODEFAULT;
 }
 
 CProcMemoryPage::Region* CProcMemoryPage::FindRegion(ULONG_PTR address) {

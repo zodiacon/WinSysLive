@@ -462,6 +462,7 @@
 #define IDC_MSTR_COPY                   1371
 #define IDC_MSTR_SAVE                   1372
 #define IDC_MEM_STRINGS                 1373
+#define IDC_MEM_FLAT                    1684
 #define IDC_MEMR_HEX                    1609
 #define IDC_MEMR_STATUS                 1610
 #define IDC_MEM_LINE8                   1612
@@ -1056,7 +1057,7 @@
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        373
 #define _APS_NEXT_COMMAND_VALUE         33103
-#define _APS_NEXT_CONTROL_VALUE         1684
+#define _APS_NEXT_CONTROL_VALUE         1685
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif
