@@ -43,6 +43,7 @@ public:
 		NOTIFY_CODE_HANDLER(TLVN_GETDISPINFO, OnGetDispInfo)
 		NOTIFY_CODE_HANDLER(TLVN_SELCHANGED, OnSelChanged)
 		NOTIFY_CODE_HANDLER(TLVN_ACTIVATE, OnActivate)
+		NOTIFY_CODE_HANDLER(TLVN_SORT, OnSort)
 		CHAIN_MSG_MAP(CPropertyPageImpl<CProcMemoryPage>)
 	END_MSG_MAP()
 
@@ -69,6 +70,7 @@ private:
 	LRESULT OnGetDispInfo(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
 	LRESULT OnSelChanged(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
 	LRESULT OnActivate(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
+	LRESULT OnSort(int /*idCtrl*/, LPNMHDR /*pnmh*/, BOOL& /*bHandled*/);
 	LRESULT OnFind(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnGoTo(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
 	LRESULT OnSave(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/);
@@ -109,6 +111,11 @@ private:
 	// the selected region, or nullptr
 	Region const* GetSelectedRegion() const;
 	void Layout(int cx, int cy);
+	// the allocations, and the regions within each, by the sort column (none: address order, as read)
+	void Sort();
+	static int CALLBACK CompareItems(HTLITEM h1, HTLITEM h2, LPARAM lParam);
+	// by the sort column, ascending; text that's empty comes last either way, and ties go by address
+	int CompareRegions(Region const& r1, Region const& r2) const;
 	std::wstring GetText(Region const& region, Column column) const;
 
 	ProcessProperties const& m_Props;
@@ -127,4 +134,6 @@ private:
 	std::wstring m_Summary;	// of the map, in the status line
 	CSize m_ButtonSize;	// the template's
 	bool m_Loaded{ false };
+	int m_SortColumn{ -1 };	// a Column; -1: address order
+	bool m_SortAscending{ true };
 };

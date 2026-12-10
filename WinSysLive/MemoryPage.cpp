@@ -65,8 +65,10 @@ LRESULT CProcMemoryPage::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /
 	m_Tree.SetExtendedStyle(m_Tree.GetExtendedStyle() | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
 	SuspendHookWhilePainting(m_Tree.GetListCtrl());
 	auto dpi = ::GetDpiForWindow(m_hWnd);
-	for (int i = 0; i < _countof(s_Columns); i++)
+	for (int i = 0; i < _countof(s_Columns); i++) {
 		m_Tree.InsertColumn(i, s_Columns[i].Name, ::MulDiv(s_Columns[i].Width, dpi, 96), s_Columns[i].Format);
+		m_Tree.SetColumnSortable(i, true);
+	}
 	// the TreeListView doesn't scale its column widths to a new DPI
 	ListViewHelper::EnableColumnDpiScaling(m_Tree.GetListCtrl());
 
@@ -203,6 +205,8 @@ void CProcMemoryPage::Load(void const* select) {
 		if (select && info.BaseAddress == select)
 			selected = item;
 	}
+	if (m_SortColumn >= 0)
+		Sort();
 	m_Tree.CollapseAll();
 	if (!expanded.empty())
 		for (auto item : m_Items)
@@ -324,6 +328,52 @@ LRESULT CProcMemoryPage::OnGetDispInfo(int /*idCtrl*/, LPNMHDR hdr, BOOL& /*bHan
 	if (index < m_Regions.size() && di->iSubItem < (int)Column::_Count)
 		::StringCchCopy(di->pszText, di->cchTextMax, GetText(m_Regions[index], (Column)di->iSubItem).c_str());
 	return 0;
+}
+
+LRESULT CProcMemoryPage::OnSort(int /*idCtrl*/, LPNMHDR hdr, BOOL& /*bHandled*/) {
+	auto ns = reinterpret_cast<NMTLVSORT*>(hdr);
+	m_SortColumn = ns->iSubItem;
+	m_SortAscending = ns->iDirection > 0;
+	auto selected = m_Tree.GetSelectedItem();
+	Sort();
+	// follow the selection to its new place
+	if (selected)
+		m_Tree.SelectItem(selected);
+	return 0;
+}
+
+void CProcMemoryPage::Sort() {
+	m_Tree.SortChildren(TLV_ROOT, CompareItems, reinterpret_cast<LPARAM>(this), true);
+}
+
+int CALLBACK CProcMemoryPage::CompareItems(HTLITEM h1, HTLITEM h2, LPARAM lParam) {
+	auto page = reinterpret_cast<CProcMemoryPage*>(lParam);
+	auto& r1 = page->m_Regions[page->m_Tree.GetItemData(h1)];
+	auto& r2 = page->m_Regions[page->m_Tree.GetItemData(h2)];
+	return page->CompareRegions(r1, r2);
+}
+
+int CProcMemoryPage::CompareRegions(Region const& r1, Region const& r2) const {
+	auto compare = [](auto const& a, auto const& b) { return a < b ? -1 : (b < a ? 1 : 0); };
+	auto byAddress = compare((ULONG_PTR)r1.Info.BaseAddress, (ULONG_PTR)r2.Info.BaseAddress);
+	auto column = (Column)m_SortColumn;
+	int result = 0;
+	switch (column) {
+		case Column::Address: result = byAddress; break;
+		case Column::Size: result = compare(r1.Info.RegionSize, r2.Info.RegionSize); break;
+		default: {
+			// as shown
+			auto t1 = GetText(r1, column), t2 = GetText(r2, column);
+			if (t1.empty() != t2.empty())
+				return t1.empty() ? 1 : -1;
+			result = ::_wcsicmp(t1.c_str(), t2.c_str());
+			result = result < 0 ? -1 : (result > 0 ? 1 : 0);
+			break;
+		}
+	}
+	if (!m_SortAscending)
+		result = -result;
+	return result ? result : byAddress;
 }
 
 std::wstring CProcMemoryPage::GetText(Region const& region, Column column) const {
