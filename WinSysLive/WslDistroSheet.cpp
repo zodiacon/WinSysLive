@@ -700,6 +700,8 @@ CWslDistroSheet::CWslDistroSheet(WslDistroProperties props) : m_Props(std::move(
 	AddPage(*m_Performance);
 	m_Units = std::make_unique<CWslUnitsPage>(m_Props);
 	AddPage(*m_Units);
+	m_Cgroups = std::make_unique<CWslCgroupsPage>(m_Props);
+	AddPage(*m_Cgroups);
 }
 
 void CWslDistroSheet::OnSheetInitialized() {

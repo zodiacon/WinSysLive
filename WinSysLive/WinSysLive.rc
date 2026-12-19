@@ -583,6 +583,7 @@ IDI_FIREWALL            ICON                    "res\\Firewall.ico"
 IDI_PACKAGE             ICON                    "res\\package.ico"
 
 IDI_WSL                 ICON                    "res\\wsl.ico"
+IDI_CGROUP              ICON                    "res\\cgroup.ico"
 
 IDI_REGISTRY            ICON                    "res\\Registry.ico"
 

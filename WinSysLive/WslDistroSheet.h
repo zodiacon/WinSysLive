@@ -7,6 +7,7 @@
 #include "SectionList.h"
 #include "WslDistroHistory.h"
 #include "PerfPages.h"
+#include "WslCgroupsPage.h"
 #include "resource.h"
 
 //
@@ -248,6 +249,7 @@ private:
 	std::unique_ptr<CWslDistroPage> m_General;
 	std::unique_ptr<CWslUnitsPage> m_Units;
 	std::unique_ptr<CWslPerformancePage> m_Performance;
+	std::unique_ptr<CWslCgroupsPage> m_Cgroups;
 };
 
 // opens the sheet on a thread of its own (SheetThread, as the process sheets)

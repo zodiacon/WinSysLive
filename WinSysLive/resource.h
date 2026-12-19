@@ -721,6 +721,7 @@
 #define IDI_FIREWALL                    347
 #define IDI_PACKAGE                     348
 #define IDI_WSL                         349
+#define IDI_CGROUP                      373
 #define IDI_REGISTRY                    350
 #define IDD_POWERREQUESTS               335
 #define IDC_PR_RESOLUTION               1418
@@ -1055,7 +1056,7 @@
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        373
+#define _APS_NEXT_RESOURCE_VALUE        374
 #define _APS_NEXT_COMMAND_VALUE         33103
 #define _APS_NEXT_CONTROL_VALUE         1685
 #define _APS_NEXT_SYMED_VALUE           101

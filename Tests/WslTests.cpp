@@ -1273,6 +1273,106 @@ TEST(Wsl_LiveUnits) {
 	CHECK(!WslDistros::GetUnits(L"WinSysLive-no-such-distro", units, error) && !error.empty());
 }
 
+TEST(Wsl_ParseCgroups) {
+	const char output[] =
+		"#S 900\n"
+		".\n"
+		"./system.slice\n"
+		"./system.slice/dbus-:1.2-org.x@0.service\n"
+		"./system.slice/cron.service\n"
+		"./init.scope\n"
+		"./gone/child\n"
+		"#V\n"
+		"./cgroup.controllers:cpuset cpu io memory hugetlb pids rdma\n"
+		"./memory.current:239087616\n"
+		"./init.scope/cgroup.type:domain\n"
+		"./init.scope/cgroup.procs:900\n"
+		"./init.scope/cgroup.procs:902\n"
+		"./init.scope/cgroup.procs:2\n"
+		"./init.scope/cgroup.procs:1\n"
+		"./init.scope/cgroup.procs:1\n"
+		"./init.scope/cgroup.procs:0\n"
+		"./system.slice/memory.max:max\n"
+		"./system.slice/pids.max:max\n"
+		"./system.slice/cpu.max:max 100000\n"
+		"./system.slice/cgroup.events:populated 1\n"
+		"./system.slice/cgroup.events:frozen 0\n"
+		"./system.slice/dbus-:1.2-org.x@0.service/cgroup.procs:129\n"
+		"./system.slice/dbus-:1.2-org.x@0.service/cpu.stat:usage_usec 218033731\n"
+		"./system.slice/dbus-:1.2-org.x@0.service/cpu.stat:user_usec 123345886\n"
+		"./system.slice/dbus-:1.2-org.x@0.service/cpu.max:150000 100000\n"
+		"./system.slice/dbus-:1.2-org.x@0.service/cpu.weight:100\n"
+		"./system.slice/dbus-:1.2-org.x@0.service/memory.max:1048576\n"
+		"./system.slice/dbus-:1.2-org.x@0.service/memory.peak:4096\n"
+		"./system.slice/dbus-:1.2-org.x@0.service/memory.swap.current:8192\n"
+		"./system.slice/dbus-:1.2-org.x@0.service/pids.current:3\n"
+		"./system.slice/dbus-:1.2-org.x@0.service/pids.max:0\n"
+		"./system.slice/dbus-:1.2-org.x@0.service/cgroup.events:frozen 1\n"
+		"./made.later/cgroup.procs:129\n"
+		"#C\n"
+		"/proc/1/comm:systemd\n"
+		"/proc/2/comm:init-systemd(ka\n"
+		"/proc/129/comm:dbus: daemon\n"
+		"/proc/900/comm:sh\n"
+		"#E\n";
+	std::vector<WslCgroupNode> groups;
+	bool cgroup2 = false;
+	CHECK(WslDistros::ParseCgroups(output, groups, cgroup2) && cgroup2);
+	// a group whose parent is gone, or made after the folders were listed, left out; by path
+	CHECK_EQ(groups.size(), size_t(5));
+	if (groups.size() == 5) {
+		auto& root = groups[0], & init = groups[1], & slice = groups[2], & cron = groups[3], & dbus = groups[4];
+		CHECK(root.Path == L"/" && root.Parent == -1 && root.Memory == 239087616 && root.Controllers.ends_with(L"pids rdma"));
+		CHECK(init.Path == L"/init.scope" && init.Parent == 0 && init.Type == L"domain");
+		// by PID, each once; the script's shell and what it ran, gone since, left out
+		CHECK_EQ(init.Processes.size(), size_t(2));
+		if (init.Processes.size() == 2)
+			CHECK(init.Processes[0].Pid == 1 && init.Processes[0].Name == L"systemd" && init.Processes[1].Pid == 2);
+		CHECK(slice.Path == L"/system.slice" && !slice.MemoryLimit && !slice.TaskLimit && !slice.CpuLimit && !slice.Frozen);
+		CHECK(cron.Path == L"/system.slice/cron.service" && cron.Parent == 2 && cron.TotalProcesses == 0);
+		// a name with colons
+		CHECK(dbus.Path == L"/system.slice/dbus-:1.2-org.x@0.service" && dbus.Parent == 2 && dbus.Frozen);
+		CHECK(dbus.Processes.size() == 1 && dbus.Processes[0].Name == L"dbus: daemon");
+		CHECK(dbus.CpuMicroseconds == 218033731 && dbus.CpuLimit == 1.5 && dbus.CpuWeight == 100);
+		CHECK(dbus.MemoryLimit == 1048576ull && dbus.PeakMemory == 4096 && dbus.Swap == 8192);
+		// a limit of 0 is one
+		CHECK(dbus.Tasks == 3 && dbus.TaskLimit == 0ull);
+		// the totals go up the tree
+		CHECK(slice.Processes.empty() && slice.TotalProcesses == 1 && root.TotalProcesses == 3);
+	}
+	// cut short, and without cgroup v2
+	CHECK(!WslDistros::ParseCgroups("#S 1\n.\n#V\n", groups, cgroup2) && cgroup2);
+	CHECK(!WslDistros::ParseCgroups("#N\n", groups, cgroup2) && !cgroup2);
+}
+
+TEST(Wsl_LiveCgroups) {
+	auto running = WslDistros::GetRunning();
+	if (!running || running->empty()) {
+		printf("  no running distribution\n");
+		return;
+	}
+	std::vector<WslCgroupNode> groups;
+	std::wstring error;
+	for (auto& distro : *running) {
+		if (!WslDistros::GetCgroups(distro, groups, error)) {
+			printf("  %ls: %ls\n", distro.c_str(), error.c_str());
+			CHECK(error == L"this distribution has no cgroup v2 hierarchy");
+			continue;
+		}
+		CHECK(!groups.empty() && groups[0].Path == L"/");
+		printf("  %ls: %zu groups, %u processes, %llu MB\n", distro.c_str(), groups.size(), groups[0].TotalProcesses, groups[0].Memory >> 20);
+		// PID 1 is in one of them, once
+		size_t inits = 0;
+		for (auto& g : groups)
+			inits += std::ranges::count(g.Processes, 1u, &WslCgroupProcess::Pid);
+		CHECK_EQ(inits, size_t(1));
+		// with systemd: its groups, with their CPU time
+		if (groups.size() > 1)
+			CHECK(std::ranges::any_of(groups, [](auto& g) { return g.Parent >= 0 && g.CpuMicroseconds > 0; }));
+	}
+	CHECK(!WslDistros::GetCgroups(L"WinSysLive-no-such-distro", groups, error) && !error.empty());
+}
+
 // the ports script's output, its lines as kali-linux printed them
 TEST(Wsl_ParsePorts) {
 	const char output[] =
