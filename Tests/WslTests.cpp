@@ -1373,6 +1373,125 @@ TEST(Wsl_LiveCgroups) {
 	CHECK(!WslDistros::GetCgroups(L"WinSysLive-no-such-distro", groups, error) && !error.empty());
 }
 
+namespace {
+	// two namespaces in the distribution's (4026532409), and one in each: the first's shown by lsns or not
+	std::string PidNamespacesOutput(const char* lsns) {
+		return std::string("#S 900\n") + lsns +
+			"#L\n"
+			"lrwxrwxrwx 1 0 0 0 Dec 19 16:00 /proc/1/ns/pid -> pid:[4026532409]\n"
+			"lrwxrwxrwx 1 0 0 0 Dec 19 16:00 /proc/50/ns/pid -> pid:[4026532409]\n"
+			"lrwxrwxrwx 1 0 0 0 Dec 19 16:00 /proc/100/ns/pid -> pid:[4026532500]\n"
+			"lrwxrwxrwx 1 0 0 0 Dec 19 16:00 /proc/101/ns/pid -> pid:[4026532500]\n"
+			"lrwxrwxrwx 1 0 0 0 Dec 19 16:00 /proc/102/ns/pid -> pid:[4026532300]\n"
+			"lrwxrwxrwx 1 0 0 0 Dec 19 16:00 /proc/200/ns/pid -> pid:[4026532600]\n"
+			"lrwxrwxrwx 1 0 0 0 Dec 19 16:00 /proc/201/ns/pid -> pid:[4026532200]\n"
+			"lrwxrwxrwx 1 0 0 0 Dec 19 16:00 /proc/300/ns/pid -> pid:[4026532700]\n"
+			"lrwxrwxrwx 1 0 0 0 Dec 19 16:00 /proc/900/ns/pid -> pid:[4026532409]\n"
+			"lrwxrwxrwx 1 0 0 0 Dec 19 16:00 /proc/901/ns/pid -> pid:[4026532409]\n"
+			"#V\n"
+			"/proc/1/status:Name:\tsystemd\n/proc/1/status:PPid:\t0\n/proc/1/status:NSpid:\t1\n"
+			"/proc/50/status:Name:\tmy: daemon\n/proc/50/status:PPid:\t1\n/proc/50/status:NSpid:\t50\n"
+			"/proc/100/status:Name:\tsh\n/proc/100/status:PPid:\t50\n/proc/100/status:NSpid:\t100\t1\n"
+			"/proc/101/status:Name:\tunshare\n/proc/101/status:PPid:\t100\n/proc/101/status:NSpid:\t101\t7\n"
+			"/proc/102/status:Name:\tsleep\n/proc/102/status:PPid:\t101\n/proc/102/status:NSpid:\t102\t8\t1\n"
+			"/proc/200/status:Name:\tbash\n/proc/200/status:PPid:\t50\n/proc/200/status:NSpid:\t200\t1\n"
+			"/proc/201/status:Name:\ttop\n/proc/201/status:PPid:\t200\n/proc/201/status:NSpid:\t201\t2\t1\n"
+			"/proc/900/status:Name:\tsh\n/proc/900/status:PPid:\t2\n/proc/900/status:NSpid:\t900\n"
+			"/proc/901/status:Name:\tgrep\n/proc/901/status:PPid:\t900\n/proc/901/status:NSpid:\t901\n"
+			"#C\n"
+			"==> /proc/1/cmdline <==\n"
+			"/sbin/init \n"
+			"==> /proc/102/cmdline <==\n"
+			"sleep 60 \n"
+			"#E\n";
+	}
+}
+
+TEST(Wsl_ParsePidNamespaces) {
+	std::vector<WslPidNamespace> ns;
+	auto find = [&](uint64_t id) { return std::ranges::find(ns, id, &WslPidNamespace::Id); };
+	auto parent = [&](uint64_t id) { return ns[find(id)->Parent].Id; };
+	// lsns tells the parents: not those of the processes' tree here
+	auto full = PidNamespacesOutput("4026532409 0\n4026532500 4026532409\n4026532600 4026532409\n4026532300 4026532600\n4026532200 4026532500\n");
+	CHECK(WslDistros::ParsePidNamespaces(full, ns));
+	// a process gone before its status (300) makes none
+	CHECK_EQ(ns.size(), size_t(5));
+	if (ns.size() == 5) {
+		CHECK(ns[0].Id == 4026532409 && ns[0].Parent == -1 && ns[0].Level == 0);
+		// without the script's shell and what it ran
+		CHECK_EQ(ns[0].Processes.size(), size_t(2));
+		CHECK_EQ(ns[0].TotalProcesses, 7u);
+		CHECK(ns[0].Processes[1].Name == L"my: daemon");
+		CHECK(ns[0].GetInit() && ns[0].GetInit()->CommandLine == L"/sbin/init");
+		for (int i = 1; i < 5; i++)
+			CHECK(ns[i].Parent >= 0 && ns[i].Parent < i && !ns[i].ParentGuessed);
+		CHECK_EQ(parent(4026532300), 4026532600ull);
+		CHECK_EQ(parent(4026532200), 4026532500ull);
+		auto inner = find(4026532300);
+		CHECK_EQ(inner->Level, 2u);
+		CHECK(inner->GetInit() && inner->GetInit()->Pids == (std::vector<uint32_t>{ 102, 8, 1 }) && inner->GetInit()->CommandLine == L"sleep 60");
+		auto sh = find(4026532500);
+		CHECK(sh->Processes.size() == 2 && sh->TotalProcesses == 3 && sh->GetInit()->Name == L"sh");
+	}
+	// without them: certain below the distribution's own, the likely one by the processes' tree further down
+	CHECK(WslDistros::ParsePidNamespaces(PidNamespacesOutput(""), ns));
+	if (ns.size() == 5) {
+		CHECK(parent(4026532500) == 4026532409 && !find(4026532500)->ParentGuessed);
+		CHECK(parent(4026532600) == 4026532409 && !find(4026532600)->ParentGuessed);
+		CHECK(parent(4026532300) == 4026532500 && find(4026532300)->ParentGuessed);
+		CHECK(parent(4026532200) == 4026532600 && find(4026532200)->ParentGuessed);
+	}
+	else
+		CHECK_EQ(ns.size(), size_t(5));
+	// cut
+	CHECK(!WslDistros::ParsePidNamespaces(full.substr(0, full.size() - 3), ns));
+	CHECK(!WslDistros::ParsePidNamespaces("", ns));
+}
+
+TEST(Wsl_LivePidNamespaces) {
+	auto running = WslDistros::GetRunning();
+	if (!running || running->empty()) {
+		printf("  no running distribution\n");
+		return;
+	}
+	std::vector<WslPidNamespace> ns;
+	std::wstring error;
+	for (auto& distro : *running) {
+		// a namespace in a namespace, held by this wsl.exe; they end with their sleep
+		auto command = L"wsl.exe -d " + distro + L" -u root --exec unshare -pf sh -c \"unshare -pf sleep 7.25; true\"";
+		STARTUPINFO si{ sizeof(si) };
+		PROCESS_INFORMATION pi{};
+		CHECK(::CreateProcess(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi));
+		::Sleep(1500);
+		auto ok = WslDistros::GetPidNamespaces(distro, ns, error);
+		auto ended = ::WaitForSingleObject(pi.hProcess, 0) == WAIT_OBJECT_0;
+		::WaitForSingleObject(pi.hProcess, 15000);
+		::CloseHandle(pi.hThread);
+		::CloseHandle(pi.hProcess);
+		if (!ok)
+			printf("  %ls: %ls\n", distro.c_str(), error.c_str());
+		CHECK(ok && !ns.empty());
+		if (!ok || ns.empty())
+			continue;
+		printf("  %ls: %zu namespaces, %u processes\n", distro.c_str(), ns.size(), ns[0].TotalProcesses);
+		CHECK(ns[0].GetInit() && ns[0].GetInit()->Pids[0] == 1);
+		if (ended) {
+			printf("  %ls: no unshare\n", distro.c_str());
+			continue;
+		}
+		auto inner = std::ranges::find_if(ns, [](auto& n) { return n.GetInit() && n.GetInit()->CommandLine == L"sleep 7.25"; });
+		CHECK(inner != ns.end());
+		if (inner != ns.end()) {
+			CHECK_EQ(inner->Level, 2u);
+			CHECK(!inner->ParentGuessed);
+			auto& outer = ns[inner->Parent];
+			CHECK(outer.Level == 1 && outer.Parent == 0 && outer.TotalProcesses == outer.Processes.size() + 1);
+			CHECK(outer.GetInit() && outer.GetInit()->CommandLine.starts_with(L"sh -c"));
+		}
+	}
+	CHECK(!WslDistros::GetPidNamespaces(L"WinSysLive-no-such-distro", ns, error) && !error.empty());
+}
+
 // the ports script's output, its lines as kali-linux printed them
 TEST(Wsl_ParsePorts) {
 	const char output[] =

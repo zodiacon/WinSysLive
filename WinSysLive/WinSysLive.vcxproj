@@ -415,6 +415,7 @@
     <ClCompile Include="WslEnvironmentPage.cpp" />
     <ClCompile Include="WslLimitsPage.cpp" />
     <ClCompile Include="WslCgroupsPage.cpp" />
+    <ClCompile Include="WslPidNamespacesPage.cpp" />
     <ClCompile Include="WslStatusPage.cpp" />
     <ClCompile Include="WslStatusRows.cpp" />
     <ClCompile Include="WslProcessPerformancePage.cpp" />
@@ -597,6 +598,9 @@
     <ClInclude Include="WslEnvironmentPage.h" />
     <ClInclude Include="WslLimitsPage.h" />
     <ClInclude Include="WslCgroupsPage.h" />
+    <ClInclude Include="WslPidNamespacesPage.h" />
+    <ClInclude Include="WslTreePage.h" />
+    <ClInclude Include="WslDistroProperties.h" />
     <ClInclude Include="WslStatusPage.h" />
     <ClInclude Include="WslProcessPerformancePage.h" />
     <ClInclude Include="WslMemoryPage.h" />

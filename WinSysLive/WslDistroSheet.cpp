@@ -702,6 +702,8 @@ CWslDistroSheet::CWslDistroSheet(WslDistroProperties props) : m_Props(std::move(
 	AddPage(*m_Units);
 	m_Cgroups = std::make_unique<CWslCgroupsPage>(m_Props);
 	AddPage(*m_Cgroups);
+	m_PidNamespaces = std::make_unique<CWslPidNamespacesPage>(m_Props);
+	AddPage(*m_PidNamespaces);
 }
 
 void CWslDistroSheet::OnSheetInitialized() {
