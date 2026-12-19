@@ -658,6 +658,62 @@ TEST(Wsl_ParseFrameStatusAndLimits) {
 	CHECK(frame && frame->Details && frame->Details->StatusAccess == WslAccess::Gone && frame->Details->Status.empty());
 }
 
+TEST(Wsl_ParseFrameNamespaces) {
+	WslSystem system;
+	WslProtocol::ParseHeader(Header, system);
+	// a service with a mount namespace of its own, which called unshare for its children's PID namespace; on v1 too
+	auto frame = WslProtocol::ParseFrame(WithFrameEnd(
+		"#X 300\n"
+		"=4:cpu,cpuacct:/a:b\n"
+		"=1:name=systemd:/init.scope\n"
+		"=0::/system.slice/dbus.service\n"
+		"lrwxrwxrwx 1 0 0 0 Dec 19 12:53 /proc/1/ns/mnt -> mnt:[4026532407]\n"
+		"lrwxrwxrwx 1 0 0 0 Dec 19 12:36 /proc/1/ns/pid -> pid:[4026532409]\n"
+		"lrwxrwxrwx 1 0 0 0 Dec 19 12:53 /proc/1/ns/pid_for_children -> pid:[4026532409]\n"
+		"lrwxrwxrwx 1 0 0 0 Dec 19 12:53 /proc/300/ns/uts -> uts:[4026532408]\n"
+		"lrwxrwxrwx 1 0 0 0 Dec 19 12:53 /proc/300/ns/mnt -> mnt:[4026532413]\n"
+		"lrwxrwxrwx 1 0 0 0 Dec 19 12:53 /proc/300/ns/pid -> pid:[4026532409]\n"
+		"lrwxrwxrwx 1 0 0 0 Dec 19 12:53 /proc/300/ns/pid_for_children -> pid:[4026532500]\n"
+		"#E\n"), system);
+	CHECK(frame && frame->Details);
+	if (!frame || !frame->Details)
+		return;
+	auto& d = *frame->Details;
+	CHECK(d.Pid == 300 && d.Kinds == WslDetailKind::Namespaces && d.NamespacesAccess == WslAccess::Ok);
+	CHECK_EQ(d.Cgroups.size(), size_t(3));
+	if (d.Cgroups.size() == 3) {
+		// the path may hold colons
+		CHECK(d.Cgroups[0].Controllers == L"cpu,cpuacct" && d.Cgroups[0].Path == L"/a:b");
+		CHECK(d.Cgroups[1].Controllers == L"name=systemd" && d.Cgroups[1].Path == L"/init.scope");
+		CHECK(d.Cgroups[2].Controllers.empty() && d.Cgroups[2].Path == L"/system.slice/dbus.service");
+	}
+	CHECK_EQ(d.Namespaces.size(), size_t(3));
+	if (d.Namespaces.size() == 3) {
+		auto& mnt = d.Namespaces[0], & pid = d.Namespaces[1], & uts = d.Namespaces[2];
+		CHECK(mnt.Type == L"mnt" && mnt.Id == 4026532413 && mnt.InitId == 4026532407);
+		CHECK_EQ(WslProtocol::NamespaceText(mnt), std::wstring(L"4026532413 (not PID 1's)"));
+		CHECK(pid.Type == L"pid" && pid.ChildrenId == 4026532500);
+		CHECK_EQ(WslProtocol::NamespaceText(pid), std::wstring(L"4026532409 (same as PID 1's), new children: 4026532500"));
+		// PID 1's couldn't be read: nothing said about it
+		CHECK_EQ(WslProtocol::NamespaceText(uts), std::wstring(L"4026532408"));
+	}
+	CHECK_EQ(WslProtocol::NamespaceName(L"mnt"), std::wstring(L"Mount"));
+	CHECK_EQ(WslProtocol::NamespaceName(L"later"), std::wstring(L"later"));
+	CHECK_EQ(WslProtocol::RequestLine(false, 7, WslDetailKind::Namespaces | WslDetailKind::Threads), std::string("- hc 7\n"));
+
+	// PID 1 itself: listed twice, each namespace once, and not compared
+	frame = WslProtocol::ParseFrame(WithFrameEnd("#X 1\n=0::/init.scope\n"
+		"lrwxrwxrwx 1 0 0 0 Dec 19 12:53 /proc/1/ns/net -> net:[4026531833]\n"
+		"lrwxrwxrwx 1 0 0 0 Dec 19 12:53 /proc/1/ns/net -> net:[4026531833]\n#E\n"), system);
+	CHECK(frame && frame->Details && frame->Details->Namespaces.size() == 1
+		&& WslProtocol::NamespaceText(frame->Details->Namespaces[0]) == L"4026531833");
+	// another user's, the helper not root: the links without targets; the control group is anyone's
+	frame = WslProtocol::ParseFrame(WithFrameEnd("#X 1\n=0::/init.scope\nlrwxrwxrwx 1 0 0 0 Dec 19 12:53 /proc/1/ns/net\n#E\n"), system);
+	CHECK(frame && frame->Details && frame->Details->NamespacesAccess == WslAccess::Denied && frame->Details->Cgroups.size() == 1);
+	frame = WslProtocol::ParseFrame(WithFrameEnd("#X 4242\n#G\n#E\n"), system);
+	CHECK(frame && frame->Details && frame->Details->NamespacesAccess == WslAccess::Gone);
+}
+
 TEST(Wsl_StatusRows) {
 	WslDetails d;
 	d.Status = { { L"Name", L"sshd" }, { L"Uid", L"0\t1000\t0\t1000" }, { L"Gid", L"0\t0\t0\t0" }, { L"Groups", L"" },
@@ -1448,6 +1504,15 @@ TEST(Wsl_LiveDetails) {
 			CHECK(d->Limits.size() >= 16);
 			CHECK(std::ranges::any_of(d->Limits, [](auto& l) { return l.Name == L"Max open files" && l.Units == L"files" && !l.Hard.empty(); }));
 		}
+		// its control group and namespaces
+		d = details(root, 1, WslDetailKind::Namespaces);
+		CHECK(d && d->Kinds == WslDetailKind::Namespaces && d->NamespacesAccess == WslAccess::Ok);
+		if (d) {
+			for (auto& ns : d->Namespaces)
+				printf("  PID 1's %ls namespace: %ls\n", WslProtocol::NamespaceName(ns.Type).c_str(), WslProtocol::NamespaceText(ns).c_str());
+			CHECK(!d->Cgroups.empty() && d->Cgroups.back().Path.starts_with(L'/'));
+			CHECK(d->Namespaces.size() >= 7 && std::ranges::all_of(d->Namespaces, [](auto& ns) { return ns.Id != 0; }));
+		}
 		// its sockets: systemd has Unix ones at least
 		d = details(root, 1, WslDetailKind::Network);
 		CHECK(d && d->NetworkAccess == WslAccess::Ok);
@@ -1471,7 +1536,8 @@ TEST(Wsl_LiveDetails) {
 				printf("  PID 1: PSS %llu K, USS %llu K, dirty %llu K\n", init->Pss / 1024, init->Uss / 1024, init->Dirty / 1024);
 		}
 		// a PID nothing has
-		d = details(root, 99999999, all | more | WslDetailKind::Network | WslDetailKind::Status);
+		d = details(root, 99999999, all | more | WslDetailKind::Network | WslDetailKind::Status | WslDetailKind::Namespaces);
+		CHECK(d && d->NamespacesAccess == WslAccess::Gone);
 		CHECK(d && d->StatusAccess == WslAccess::Gone);
 		CHECK(d && d->MapsAccess == WslAccess::Gone && d->FilesAccess == WslAccess::Gone && d->ThreadsAccess == WslAccess::Gone);
 		CHECK(d && d->EnvironmentAccess == WslAccess::Gone && d->MemoryAccess == WslAccess::Gone && d->NetworkAccess == WslAccess::Gone);

@@ -80,6 +80,13 @@ void CWslGeneralPage::Update(WslProcess const& process, std::wstring const& pare
 	Fill();
 }
 
+void CWslGeneralPage::UpdateNamespaces(WslDetails const& details) {
+	m_Namespaces = details.Namespaces;
+	m_Cgroups = details.Cgroups;
+	if (m_List)
+		Fill();
+}
+
 void CWslGeneralPage::SetExited() {
 	m_Exited = true;
 	if (!m_List)
@@ -113,7 +120,10 @@ void CWslGeneralPage::Fill() {
 	add(L"Session", std::to_wstring(p.Session));
 	add(L"Terminal", WslProtocol::TerminalName(p.Terminal));
 	add(L"Control group", p.Cgroup);
-	add(L"PID namespace", p.PidNamespace ? std::to_wstring(p.PidNamespace) : L"");
+	// v1's hierarchies, each with a group of its own
+	for (auto& group : m_Cgroups)
+		if (!group.Controllers.empty())
+			rows.push_back({ std::format(L"Control group ({})", group.Controllers), group.Path });
 
 	header(L"Scheduling");
 	add(L"Priority", std::to_wstring(p.Priority));
@@ -144,6 +154,13 @@ void CWslGeneralPage::Fill() {
 		add(L"Dirty", FormatHelper::FormatSize(p.Dirty));
 		add(L"Swapped out (PSS)", FormatHelper::FormatSize(p.SwapPss));
 	}
+
+	// asked for while this page is shown; the PID namespace is the tree's until then
+	header(L"Namespaces");
+	for (auto& ns : m_Namespaces)
+		rows.push_back({ WslProtocol::NamespaceName(ns.Type), WslProtocol::NamespaceText(ns) });
+	if (m_Namespaces.empty())
+		add(L"PID", p.PidNamespace ? std::to_wstring(p.PidNamespace) : L"");
 
 	m_List.SetRows(std::move(rows));
 }
@@ -286,6 +303,8 @@ WslDetailKind CWslProcessSheet::GetWantedKinds() const {
 		kinds |= WslDetailKind::Network;
 	else if ((m_Status->m_hWnd && active == m_Status->m_hWnd) || (m_Limits->m_hWnd && active == m_Limits->m_hWnd))
 		kinds |= WslDetailKind::Status;
+	else if (m_General->m_hWnd && active == m_General->m_hWnd)
+		kinds |= WslDetailKind::Namespaces;
 	return kinds;
 }
 
@@ -350,10 +369,13 @@ void CWslProcessSheet::Apply(WslFrame const& frame) {
 		|| (has(WslDetailKind::Environment) && details.EnvironmentAccess == WslAccess::Gone)
 		|| (has(WslDetailKind::Memory) && details.MemoryAccess == WslAccess::Gone)
 		|| (has(WslDetailKind::Network) && details.NetworkAccess == WslAccess::Gone)
-		|| (has(WslDetailKind::Status) && details.StatusAccess == WslAccess::Gone)) {
+		|| (has(WslDetailKind::Status) && details.StatusAccess == WslAccess::Gone)
+		|| (has(WslDetailKind::Namespaces) && details.NamespacesAccess == WslAccess::Gone)) {
 		SetExited();
 		return;
 	}
+	if (has(WslDetailKind::Namespaces))
+		m_General->UpdateNamespaces(details);
 	if (has(WslDetailKind::Threads))
 		if (auto page = m_Threads->GetPage())
 			page->Update(details, frame.CpuTotalTicks, clock, frame.UptimeSeconds, frame.ReadTime);

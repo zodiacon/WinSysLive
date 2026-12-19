@@ -32,7 +32,7 @@ struct WslProcessProperties {
 };
 
 //
-// The General page: the process's identity, scheduling, CPU and memory, in one list with a section per kind, as the
+// The General page: the process's identity, scheduling, CPU, memory and namespaces, in one list with a section per kind, as the
 // Windows sheet's Statistics page has it, updated with every frame; Terminate and Kill (as root, after a confirmation).
 // Once the process is gone, its last values stay.
 //
@@ -45,6 +45,8 @@ public:
 
 	// the process as the last frame had it; cpu: its share of the VM's processors since the previous frame (-1: not yet)
 	void Update(WinSys::WslProcess const& process, std::wstring const& parentName, float cpu);
+	// its control groups and namespaces (WslDetailKind::Namespaces)
+	void UpdateNamespaces(WinSys::WslDetails const& details);
 	void SetExited();
 
 	BEGIN_MSG_MAP(CWslGeneralPage)
@@ -75,6 +77,8 @@ private:
 	WslProcessProperties const& m_Props;
 	WinSys::WslProcess m_Process;
 	std::wstring m_ParentName;
+	std::vector<WinSys::WslNamespace> m_Namespaces;
+	std::vector<WinSys::WslCgroup> m_Cgroups;
 	float m_Cpu{ -1 };
 	bool m_Exited{ false };
 	CSectionList m_List;
