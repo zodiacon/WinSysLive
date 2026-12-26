@@ -89,6 +89,7 @@
     <ClCompile Include="WinSysTests.cpp" />
     <ClCompile Include="FindTests.cpp" />
     <ClCompile Include="IntegrityTests.cpp" />
+    <ClCompile Include="SymbolTests.cpp" />
     <ClCompile Include="KernelCallbackTests.cpp" />
     <ClCompile Include="ProcessCreationTests.cpp" />
     <ClCompile Include="CertificateTests.cpp" />
