@@ -12,7 +12,7 @@
 // The Object Manager tab, as WinObj and ObjectExplorer have it: the object namespace's directories in a tree on the left
 // (filled as nodes are expanded), the selected directory's objects on the right (WinSys ObjectNamespace), in a vertical
 // splitter. The list is read again on every tick while the tab is active, merged by name: new objects green for two
-// refreshes, removed ones red once; the tree's children of the selected directory follow it. Symbolic links show their
+// refreshes, removed ones red once; the tree's nodes that were expanded are read again too. Symbolic links show their
 // targets (read once per link) and creation times; Handles is read for the rows shown (an object opened by name through
 // its type's open function, so only the types WinSys ObjectNamespace::Open knows, and only those the user may open), again
 // on every refresh. Double-clicking a directory opens it, a symbolic link goes to its target (its deepest directory in the
@@ -132,9 +132,10 @@ private:
 	void SaveColumns() const;
 
 	// the tree: a node's path from its ancestors' names; its subdirectories inserted when first expanded (item data 1),
-	// then kept in step with the directory's listing while it's the selected one
+	// then kept in step with the directory's listing on every refresh (RefreshNode; the selected one's by Load)
 	std::wstring GetItemPath(HTREEITEM item) const;
 	void FillNode(HTREEITEM item);
+	void RefreshNode(HTREEITEM item);
 	void SyncNode(HTREEITEM item, std::vector<WinSys::NamespaceEntry> const& entries);
 	HTREEITEM FindChild(HTREEITEM parent, std::wstring const& name) const;
 	// selects the directory's node, expanding its ancestors; null if a component isn't a listable directory

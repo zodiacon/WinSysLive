@@ -119,8 +119,11 @@ void CObjectManagerView::OnFrameIdle() {
 }
 
 void CObjectManagerView::OnRefresh(bool active) {
-	// a directory's listing is cheap, but only the shown one is read
-	if (active && m_Loaded && !m_Path.empty())
+	if (!active || !m_Loaded)
+		return;
+	// the tree first: if the selected directory went, its parent is selected (and loaded)
+	RefreshNode(m_Tree.GetRootItem());
+	if (!m_Path.empty())
 		Load(false);
 }
 
@@ -144,6 +147,19 @@ void CObjectManagerView::FillNode(HTREEITEM item) {
 	SyncNode(item, entries ? *entries : std::vector<WinSys::NamespaceEntry>());
 }
 
+void CObjectManagerView::RefreshNode(HTREEITEM item) {
+	// a node not expanded yet is read when it is
+	if (!item || !m_Tree.GetItemData(item))
+		return;
+	// the selected directory's is synced by Load, from the same listing as the list
+	if (item != m_Tree.GetSelectedItem())
+		if (auto entries = WinSys::ObjectNamespace::EnumDirectory(GetItemPath(item)))
+			SyncNode(item, *entries);
+	// a child's refresh changes only what's below it
+	for (auto child = m_Tree.GetChildItem(item); child; child = m_Tree.GetNextSiblingItem(child))
+		RefreshNode(child);
+}
+
 void CObjectManagerView::SyncNode(HTREEITEM item, std::vector<WinSys::NamespaceEntry> const& entries) {
 	// the subdirectories, sorted by name; nodes that went are deleted, new ones inserted in order
 	std::vector<std::wstring> names;
@@ -152,14 +168,22 @@ void CObjectManagerView::SyncNode(HTREEITEM item, std::vector<WinSys::NamespaceE
 			names.push_back(e.Name);
 	std::ranges::sort(names, [](auto& a, auto& b) { return CompareNoCase(a, b) < 0; });
 
-	for (auto child = m_Tree.GetChildItem(item); child; ) {
-		auto next = m_Tree.GetNextSiblingItem(child);
+	std::vector<HTREEITEM> gone;
+	for (auto child = m_Tree.GetChildItem(item); child; child = m_Tree.GetNextSiblingItem(child)) {
 		CString text;
 		m_Tree.GetItemText(child, text);
 		if (!std::ranges::any_of(names, [&](auto& n) { return CompareNoCase(n, (PCWSTR)text) == 0; }))
-			m_Tree.DeleteItem(child);
-		child = next;
+			gone.push_back(child);
 	}
+	// the selected directory is one that went, or was in one: this one is selected instead (the tree would select a
+	// sibling), which loads it and syncs this node
+	for (auto selected = m_Tree.GetSelectedItem(); selected; selected = m_Tree.GetParentItem(selected))
+		if (std::ranges::contains(gone, selected)) {
+			m_Tree.SelectItem(item);
+			return;
+		}
+	for (auto child : gone)
+		m_Tree.DeleteItem(child);
 	int image = Frame()->GetIconIndex(IDI_DIRECTORY);
 	HTREEITEM after = TVI_FIRST;
 	for (auto& name : names) {
@@ -177,8 +201,12 @@ void CObjectManagerView::SyncNode(HTREEITEM item, std::vector<WinSys::NamespaceE
 		after = m_Tree.InsertItem(&insert);
 	}
 	TVITEM state{ TVIF_CHILDREN, item };
-	state.cChildren = names.empty() ? 0 : 1;
-	m_Tree.SetItem(&state);
+	m_Tree.GetItem(&state);
+	// set only if it changed: every refresh comes here
+	if (int children = names.empty() ? 0 : 1; state.cChildren != children) {
+		state.cChildren = children;
+		m_Tree.SetItem(&state);
+	}
 }
 
 HTREEITEM CObjectManagerView::FindChild(HTREEITEM parent, std::wstring const& name) const {
