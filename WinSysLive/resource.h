@@ -886,6 +886,7 @@
 #define IDD_WSL_RENICE                  370
 #define IDD_WSL_FIND                    371
 #define IDD_WSL_PORTS                   372
+#define IDD_WINDOW_BOUNDS               374
 #define IDI_VIRTUALMACHINE              364
 #define ID_SYSTEM_CERTIFICATES          33050
 #define IDC_CE_TREE                     1564
@@ -944,6 +945,9 @@
 #define ID_WINDOW_RESTORE               33025
 #define ID_WINDOW_CLOSE                 33026
 #define ID_WINDOW_TREE                  33027
+#define ID_WINDOW_SENDTOBACK            33103
+#define ID_WINDOW_TOPMOST               33104
+#define ID_WINDOW_BOUNDS                33105
 #define IDC_AR_LOG                      1425
 #define IDC_AR_LOG_LABEL                1426
 #define IDC_AR_EVENTID                  1427
@@ -1051,14 +1055,20 @@
 #define IDC_WP_GOTO                     1678
 #define IDC_WP_COPY                     1679
 #define IDC_WP_REFRESH                  1680
+#define IDC_WB_LEFT                     1685
+#define IDC_WB_TOP                      1686
+#define IDC_WB_WIDTH                    1687
+#define IDC_WB_HEIGHT                   1688
+#define IDC_WB_WINDOW                   1689
+#define IDC_WB_STATUS                   1690
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        374
-#define _APS_NEXT_COMMAND_VALUE         33103
-#define _APS_NEXT_CONTROL_VALUE         1685
+#define _APS_NEXT_RESOURCE_VALUE        375
+#define _APS_NEXT_COMMAND_VALUE         33106
+#define _APS_NEXT_CONTROL_VALUE         1691
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

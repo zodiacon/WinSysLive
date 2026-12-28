@@ -1,5 +1,8 @@
 #include "pch.h"
 #include "WindowsPage.h"
+#include "WindowBoundsDlg.h"
+#include "ListMenu.h"
+#include <ClipboardHelper.h>
 #include <ResizablePropertySheet.h>
 #include <WinSys/Helpers.h>
 #include <ListViewhelper.h>
@@ -340,6 +343,89 @@ LRESULT CProcWindowsPage::OnTimer(UINT /*uMsg*/, WPARAM id, LPARAM /*lParam*/, B
 	return 0;
 }
 
+LRESULT CProcWindowsPage::OnRightClick(int /*idCtrl*/, LPNMHDR hdr, BOOL& bHandled) {
+	if (hdr->hwndFrom != m_Tree) {
+		bHandled = FALSE;
+		return 0;
+	}
+	// the button going down selected the window
+	auto ia = reinterpret_cast<NMITEMACTIVATE*>(hdr);
+	if (ia->iItem < 0)
+		return 0;
+	CPoint pt(ia->ptAction);
+	m_Tree.GetListCtrl().ClientToScreen(&pt);
+	ShowMenu(pt);
+	return 0;
+}
+
+LRESULT CProcWindowsPage::OnContextMenu(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM lParam, BOOL& bHandled) {
+	// from the keyboard (-1, -1); a mouse click has its menu from NM_RCLICK
+	auto item = m_Tree.GetSelectedItem();
+	if (GET_X_LPARAM(lParam) != -1 || GET_Y_LPARAM(lParam) != -1 || !item || !m_Tree.IsChild(::GetFocus())) {
+		bHandled = FALSE;
+		return 0;
+	}
+	m_Tree.EnsureVisible(item);
+	CRect rc;
+	m_Tree.GetItemRect(item, &rc);
+	CPoint pt(rc.left + 40, rc.bottom);
+	m_Tree.GetListCtrl().ClientToScreen(&pt);
+	ShowMenu(pt);
+	return 0;
+}
+
+void CProcWindowsPage::ShowMenu(POINT pt) {
+	auto w = GetSelected();
+	if (!w)
+		return;
+
+	// the window's state now, rather than when the list was read. Its own visibility: a child window's WS_VISIBLE, though
+	// its parent may be hidden
+	auto style = (DWORD)::GetWindowLongPtr(w->Handle, GWL_STYLE);
+	bool gone = !::IsWindow(w->Handle), child = style & WS_CHILD, visible = style & WS_VISIBLE;
+	bool minimized = ::IsIconic(w->Handle), maximized = ::IsZoomed(w->Handle);
+	bool topmost = ::GetWindowLongPtr(w->Handle, GWL_EXSTYLE) & WS_EX_TOPMOST;
+	// a message-only window has nothing to show or move
+	bool shown = !gone && !w->MessageOnly;
+	// a control isn't minimized or maximized; an MDI child, which has a caption, is
+	bool sizable = shown && (!child || (style & WS_CAPTION) == WS_CAPTION);
+	auto enable = [](bool enabled) { return MF_STRING | (enabled ? 0 : MF_GRAYED); };
+	CMenu menu;
+	menu.CreatePopupMenu();
+	menu.AppendMenu(enable(shown && !visible), IDC_WIN_SHOW, L"&Show");
+	menu.AppendMenu(enable(shown && visible), IDC_WIN_HIDE, L"&Hide");
+	menu.AppendMenu(MF_SEPARATOR);
+	menu.AppendMenu(enable(sizable && !minimized), ID_WINDOW_MINIMIZE, L"Mi&nimize");
+	menu.AppendMenu(enable(sizable && !maximized), ID_WINDOW_MAXIMIZE, L"Ma&ximize");
+	menu.AppendMenu(enable(sizable && (minimized || maximized)), ID_WINDOW_RESTORE, L"&Restore");
+	menu.AppendMenu(enable(shown), ID_WINDOW_BOUNDS, L"Size and &Position...");
+	menu.AppendMenu(MF_SEPARATOR);
+	menu.AppendMenu(enable(shown), IDC_WIN_FRONT, L"Bring to &Front");
+	menu.AppendMenu(enable(shown), ID_WINDOW_SENDTOBACK, L"Send to &Back");
+	menu.AppendMenu(enable(shown && !child) | (topmost ? MF_CHECKED : 0), ID_WINDOW_TOPMOST, L"Always on &Top");
+	menu.AppendMenu(MF_SEPARATOR);
+	menu.AppendMenu(enable(!gone), IDC_WIN_CLOSE, L"C&lose...");
+	menu.AppendMenu(MF_SEPARATOR);
+	menu.AppendMenu(MF_STRING, ID_EDIT_COPY, L"&Copy");
+	// with Copy <column>
+	ListMenu::Track(menu, pt, TPM_RIGHTBUTTON, m_hWnd, [this](HWND, int row) -> std::optional<std::wstring> {
+		auto item = m_Tree.GetVisibleItem(row);
+		return item ? std::optional(m_Tree.GetCellText(item, 0)) : std::nullopt;
+	});
+}
+
+LRESULT CProcWindowsPage::OnCopy(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
+	auto w = GetSelected();
+	if (!w)
+		return 0;
+	// the columns, tab separated
+	std::wstring text;
+	for (int i = 0; i < (int)Column::_Count; i++)
+		text += (i ? L"\t" : L"") + GetText(*w, (Column)i);
+	ClipboardHelper::CopyText(m_hWnd, text.c_str());
+	return 0;
+}
+
 LRESULT CProcWindowsPage::OnAction(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*/, BOOL& /*bHandled*/) {
 	auto w = GetSelected();
 	if (!w)
@@ -352,6 +438,31 @@ LRESULT CProcWindowsPage::OnAction(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCt
 		case IDC_WIN_SHOW: operation = L"Showing the window"; ok = WinSys::ProcessWindows::Show(hWnd, true); break;
 		case IDC_WIN_HIDE: operation = L"Hiding the window"; ok = WinSys::ProcessWindows::Show(hWnd, false); break;
 		case IDC_WIN_FRONT: operation = L"Bringing the window to the front"; ok = WinSys::ProcessWindows::BringToFront(hWnd); break;
+		case ID_WINDOW_MINIMIZE: operation = L"Minimizing the window"; ok = WinSys::ProcessWindows::Minimize(hWnd); break;
+		case ID_WINDOW_MAXIMIZE: operation = L"Maximizing the window"; ok = WinSys::ProcessWindows::Maximize(hWnd); break;
+		case ID_WINDOW_RESTORE: operation = L"Restoring the window"; ok = WinSys::ProcessWindows::Restore(hWnd); break;
+		case ID_WINDOW_SENDTOBACK: operation = L"Sending the window to the back"; ok = WinSys::ProcessWindows::SendToBack(hWnd); break;
+		case ID_WINDOW_TOPMOST:
+			operation = L"Changing Always on Top";
+			ok = WinSys::ProcessWindows::SetTopmost(hWnd, !(::GetWindowLongPtr(hWnd, GWL_EXSTYLE) & WS_EX_TOPMOST));
+			break;
+		case ID_WINDOW_BOUNDS:
+		{
+			operation = L"Moving or sizing the window";
+			auto bounds = WinSys::ProcessWindows::GetBounds(hWnd);
+			ok = bounds.has_value();
+			if (!ok)
+				break;
+			std::wstring hint = (w->Style & WS_CHILD) ? L"In pixels, from the corner of its parent's client area." : L"In pixels, in screen coordinates.";
+			if (::IsIconic(hWnd) || ::IsZoomed(hWnd))
+				hint += L" The window is restored first.";
+			// w may go while the dialog is up: the timer reads the windows again
+			CWindowBoundsDlg dlg(std::format(L"{}  {}", HandleText(hWnd), name), hint, *bounds);
+			if (dlg.DoModal(m_hWnd) != IDOK)
+				return 0;
+			ok = WinSys::ProcessWindows::SetBounds(hWnd, dlg.GetBounds());
+			break;
+		}
 		case IDC_WIN_CLOSE:
 		{
 			auto text = std::format(L"Close window {} ({})?\n\nIt's sent WM_CLOSE, as its close box would: the window decides. "

@@ -412,6 +412,7 @@
     <ClCompile Include="WslFindDlg.cpp" />
     <ClCompile Include="WslPortsDlg.cpp" />
     <ClCompile Include="WslReniceDlg.cpp" />
+    <ClCompile Include="WindowBoundsDlg.cpp" />
     <ClCompile Include="WslEnvironmentPage.cpp" />
     <ClCompile Include="WslLimitsPage.cpp" />
     <ClCompile Include="WslCgroupsPage.cpp" />
@@ -595,6 +596,7 @@
     <ClInclude Include="WslWatch.h" />
     <ClInclude Include="WslChanges.h" />
     <ClInclude Include="WslReniceDlg.h" />
+    <ClInclude Include="WindowBoundsDlg.h" />
     <ClInclude Include="WslEnvironmentPage.h" />
     <ClInclude Include="WslLimitsPage.h" />
     <ClInclude Include="WslCgroupsPage.h" />
