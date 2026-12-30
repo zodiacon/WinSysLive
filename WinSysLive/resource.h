@@ -839,6 +839,7 @@
 #define IDI_COM                         352
 #define IDI_COM_SERVER                  353
 #define IDI_COM_SERVICE                 354
+#define IDI_COM_INTERFACE               375
 #define IDI_CALLBACK                    357
 #define IDI_BACK                        368
 #define IDI_FORWARD                     369
@@ -854,6 +855,7 @@
 #define IDC_CR_SAVE                     1502
 #define IDC_CR_MACHINE                  1503
 #define IDC_CR_USER                     1504
+#define IDC_CR_TABS                     1691
 #define IDC_PROC_COMSERVER              1505
 #define IDC_PROC_SECURITY               1506
 #define ID_SYSTEM_COMREGISTRATION       33040
@@ -1066,9 +1068,9 @@
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        375
+#define _APS_NEXT_RESOURCE_VALUE        376
 #define _APS_NEXT_COMMAND_VALUE         33106
-#define _APS_NEXT_CONTROL_VALUE         1691
+#define _APS_NEXT_CONTROL_VALUE         1692
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

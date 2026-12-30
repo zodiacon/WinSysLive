@@ -487,6 +487,7 @@
     <ClCompile Include="RegistryEditor.cpp" />
     <ClCompile Include="ComRegistrationDlg.cpp" />
     <ClCompile Include="ComPermissionInfo.cpp" />
+    <ClCompile Include="ComAppIdConcern.cpp" />
     <ClCompile Include="DcomDlg.cpp" />
     <ClCompile Include="VirtualMachinesDlg.cpp" />
     <ClCompile Include="VirtualMachineLookup.cpp" />
@@ -670,6 +671,7 @@
     <ClInclude Include="RegistryEditor.h" />
     <ClInclude Include="ComRegistrationDlg.h" />
     <ClInclude Include="ComPermissionInfo.h" />
+    <ClInclude Include="ComAppIdConcern.h" />
     <ClInclude Include="DcomDlg.h" />
     <ClInclude Include="VirtualMachinesDlg.h" />
     <ClInclude Include="VirtualMachineLookup.h" />
@@ -827,6 +829,7 @@
     <Image Include="res\cgroup.ico" />
     <Image Include="res\Registry.ico" />
     <Image Include="res\COM.ico" />
+    <Image Include="res\interface.ico" />
     <Image Include="res\Server.ico" />
     <Image Include="res\service.ico" />
     <Image Include="res\thread.ico" />

@@ -483,6 +483,9 @@
     <ClCompile Include="ComPermissionInfo.cpp">
       <Filter>Helpers</Filter>
     </ClCompile>
+    <ClCompile Include="ComAppIdConcern.cpp">
+      <Filter>Helpers</Filter>
+    </ClCompile>
     <ClCompile Include="DcomDlg.cpp">
       <Filter>Dialogs</Filter>
     </ClCompile>
@@ -1040,6 +1043,9 @@
     <ClInclude Include="ComPermissionInfo.h">
       <Filter>Helpers</Filter>
     </ClInclude>
+    <ClInclude Include="ComAppIdConcern.h">
+      <Filter>Helpers</Filter>
+    </ClInclude>
     <ClInclude Include="DcomDlg.h">
       <Filter>Dialogs</Filter>
     </ClInclude>
@@ -1248,6 +1254,9 @@
       <Filter>Resource Files\Icons</Filter>
     </Image>
     <Image Include="res\COM.ico">
+      <Filter>Resource Files\Icons</Filter>
+    </Image>
+    <Image Include="res\interface.ico">
       <Filter>Resource Files\Icons</Filter>
     </Image>
     <Image Include="res\Server.ico">

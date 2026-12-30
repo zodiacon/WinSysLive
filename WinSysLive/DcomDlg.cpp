@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "DcomDlg.h"
 #include "ComPermissionInfo.h"
+#include "ComAppIdConcern.h"
 #include "RegistryEditor.h"
 #include "FormatHelper.h"
 #include <WinSys/Helpers.h>
@@ -27,30 +28,6 @@ namespace {
 
 	PCWSTR ViewText(bool wow64) {
 		return wow64 ? L"32-bit" : L"64-bit";
-	}
-
-	// Run As values that aren't a stored account: the interactive user, the launching user, the service accounts
-	bool IsStoredAccount(std::wstring const& runAs) {
-		if (runAs.empty())
-			return false;
-		static const PCWSTR builtIn[] = { L"Interactive User", L"nt authority\\system", L"nt authority\\localservice",
-			L"nt authority\\networkservice", L"nt authority\\local service", L"nt authority\\network service", L"SYSTEM" };
-		for (auto b : builtIn)
-			if (::_wcsicmp(runAs.c_str(), b) == 0)
-				return false;
-		return true;
-	}
-
-	// a launch permission grants a remote right (launch, activation) to anyone who can log on; an access permission
-	// grants remote access to Anonymous (Windows' own machine-wide default gives Everyone remote access, so that alone
-	// says little)
-	bool GrantsBroadRemote(std::vector<uint8_t> const& sd, bool launch) {
-		if (sd.empty())
-			return false;
-		for (auto& e : ComSecurity::ParsePermission(sd.data()))
-			if (ComSecurity::GrantsRemote(e) && (launch ? ComSecurity::IsBroadAccount(e.Sid) : e.Sid == L"S-1-5-7"))
-				return true;
-		return false;
 	}
 
 	// the {...} GUIDs in a text, upper case
@@ -238,22 +215,7 @@ void CDcomDlg::BuildAppIds() {
 	t.Concerns.clear();
 	t.Times.clear();
 	for (auto& a : m_AppIds) {
-		std::wstring concern;
-		auto level = Concern::None;
-		auto add = [&](PCWSTR text, Concern c) {
-			concern += (concern.empty() ? L"" : L"; ") + std::wstring(text);
-			level = (std::max)(level, c);
-		};
-		if (a.AuthenticationLevel == 1)
-			add(L"No authentication (level None)", Concern::Danger);
-		if (GrantsBroadRemote(a.LaunchPermission, true))
-			add(L"Remote launch or activation for anyone who can log on", Concern::Warning);
-		if (GrantsBroadRemote(a.AccessPermission, false))
-			add(L"Remote access for Anonymous", Concern::Warning);
-		if (IsStoredAccount(a.RunAs))
-			add(L"Runs as a stored account", Concern::Note);
-		if (a.PerUser)
-			add(a.OverridesMachine ? L"Per user, over the machine's" : L"Per user", Concern::Note);
+		auto concern = ComAppIdConcern::Assess(a);
 		auto classes = m_ClassesByAppId.find(a.AppId);
 		std::wstring executables;
 		for (auto& e : a.Executables)
@@ -263,8 +225,8 @@ void CDcomDlg::BuildAppIds() {
 			a.AuthenticationLevel < 0 ? L"" : ComSecurity::AuthenticationLevelText(a.AuthenticationLevel),
 			a.LaunchPermission.empty() ? L"Default" : L"Set", a.AccessPermission.empty() ? L"Default" : L"Set",
 			classes == m_ClassesByAppId.end() ? L"" : std::to_wstring(classes->second.size()), executables, a.RemoteServerName,
-			FormatHelper::FormatDateTime(a.LastWrite), concern });
-		t.Concerns.push_back(level);
+			FormatHelper::FormatDateTime(a.LastWrite), concern.Text });
+		t.Concerns.push_back((Concern)concern.Worst);	// the same levels
 		t.Times.push_back(a.LastWrite);
 	}
 }
@@ -606,9 +568,9 @@ void CDcomDlg::UpdateStatus() {
 		{
 			auto none = std::ranges::count_if(m_AppIds, [](auto& a) { return a.AuthenticationLevel == 1; });
 			auto broad = std::ranges::count_if(m_AppIds, [](auto& a) {
-				return GrantsBroadRemote(a.LaunchPermission, true) || GrantsBroadRemote(a.AccessPermission, false);
+				return ComSecurity::GrantsBroadRemote(a.LaunchPermission, true) || ComSecurity::GrantsBroadRemote(a.AccessPermission, false);
 				});
-			auto stored = std::ranges::count_if(m_AppIds, [](auto& a) { return IsStoredAccount(a.RunAs); });
+			auto stored = std::ranges::count_if(m_AppIds, [](auto& a) { return ComAppIdConcern::IsStoredAccount(a.RunAs); });
 			auto perUser = std::ranges::count_if(m_AppIds, [](auto& a) { return a.PerUser; });
 			text = std::to_wstring(m_AppIds.size()) + L" app IDs: " + std::to_wstring(none) + L" without authentication, "
 				+ std::to_wstring(broad) + L" with remote rights for anyone, " + std::to_wstring(stored) + L" with a stored account, "

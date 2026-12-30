@@ -593,6 +593,8 @@ IDI_COM_SERVER          ICON                    "res\\Server.ico"
 
 IDI_COM_SERVICE         ICON                    "res\\service.ico"
 
+IDI_COM_INTERFACE       ICON                    "res\\interface.ico"
+
 IDI_DELETE              ICON                    "res\\delete.ico"
 
 IDI_COPY                ICON                    "res\\copy.ico"
@@ -920,12 +922,13 @@ STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICK
 CAPTION "COM Registration"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    EDITTEXT        IDC_CR_FILTER,7,7,300,13,ES_AUTOHSCROLL
-    CONTROL         "Local &Machine",IDC_CR_MACHINE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,315,9,62,10
-    CONTROL         "Current &User",IDC_CR_USER,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,382,9,60,10
-    CONTROL         "&32-bit Classes",IDC_CR_32BIT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,447,9,62,10
-    CONTROL         "&Suspicious Only",IDC_CR_SUSPICIOUS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,514,9,139,10
-    CONTROL         "",IDC_CR_LIST,"SysListView32",LVS_REPORT | LVS_SHOWSELALWAYS | LVS_OWNERDATA | WS_BORDER | WS_TABSTOP,7,25,646,308
+    CONTROL         "",IDC_CR_TABS,"SysTabControl32",WS_CLIPSIBLINGS | WS_TABSTOP,7,7,646,326
+    EDITTEXT        IDC_CR_FILTER,13,25,288,13,ES_AUTOHSCROLL
+    CONTROL         "Local &Machine",IDC_CR_MACHINE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,309,27,62,10
+    CONTROL         "Current &User",IDC_CR_USER,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,376,27,60,10
+    CONTROL         "&32-bit View",IDC_CR_32BIT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,441,27,62,10
+    CONTROL         "&Suspicious Only",IDC_CR_SUSPICIOUS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,508,27,139,10
+    CONTROL         "",IDC_CR_LIST,"SysListView32",LVS_REPORT | LVS_SHOWSELALWAYS | LVS_OWNERDATA | WS_BORDER | WS_TABSTOP,13,43,634,284
     LTEXT           "",IDC_CR_STATUS,7,342,420,9,SS_NOPREFIX | SS_ENDELLIPSIS
     PUSHBUTTON      "S&ave...",IDC_CR_SAVE,438,339,50,14
     PUSHBUTTON      "&Refresh",IDC_CR_REFRESH,493,339,50,14
@@ -2435,7 +2438,7 @@ END
 STRINGTABLE
 BEGIN
     ID_SYSTEM_COMREGISTRATION 
-                            "The registered COM classes: where they run, their servers and signatures, and the per-user ones\nCOM Registration"
+                            "The registered COM classes, interfaces, type libraries and app IDs, and those that stand out\nCOM Registration"
     ID_USERS_GROUPBYACCOUNT "Group the processes by the accounts they run as, instead of by session\nGroup by Account"
     ID_FIND_LOCKS           "Find the processes that have a file, or a folder's files, open, loaded or mapped\nWho's Locking a File"
     ID_OPTIONS_EXPLORERLOCKS 

@@ -368,3 +368,165 @@ TEST(Dcom_Live) {
 		for (auto& e : *events)
 			CHECK(e.Provider.find(L"DistributedCOM") != std::wstring::npos || e.Provider == L"DCOM");
 }
+
+// the registered type libraries' paths and versions, in the forms the registry has them
+TEST(Com_TypeLibParts) {
+	auto file = ComRegistry::ParseTypeLibPath(L"C:\\Windows\\System32\\hnetcfg.dll\\2", false);
+	CHECK_EQ(file.File, std::wstring(L"C:\\Windows\\System32\\hnetcfg.dll"));
+	CHECK_EQ(file.Path, std::wstring(L"C:\\Windows\\System32\\hnetcfg.dll\\2"));
+	CHECK(!file.Moniker);
+	CHECK_EQ(ComRegistry::ParseTypeLibPath(L"\"C:\\Program Files\\A B\\x.tlb\"", false).File, std::wstring(L"C:\\Program Files\\A B\\x.tlb"));
+	CHECK_EQ(ComRegistry::ParseTypeLibPath(L"\"C:\\Program Files\\A B\\x.exe\"\\3", false).File, std::wstring(L"C:\\Program Files\\A B\\x.exe"));
+	// not a number after the slash, a bare name, nothing
+	CHECK_EQ(ComRegistry::ParseTypeLibPath(L"C:\\x\\2a", false).File, std::wstring(L"C:\\x\\2a"));
+	CHECK_EQ(ComRegistry::ParseTypeLibPath(L"stdole2.tlb", false).File, std::wstring(L"stdole2.tlb"));
+	CHECK(ComRegistry::ParseTypeLibPath(L"", false).File.empty());
+	WCHAR windows[MAX_PATH];
+	::GetEnvironmentVariable(L"SystemRoot", windows, _countof(windows));
+	CHECK_EQ(ComRegistry::ParseTypeLibPath(L"%SystemRoot%\\x.dll\\1", false).File, windows + std::wstring(L"\\x.dll"));
+	// the 32-bit view's %ProgramFiles%
+	if (::GetEnvironmentVariable(L"ProgramFiles(x86)", windows, _countof(windows)))
+		CHECK_EQ(ComRegistry::ParseTypeLibPath(L"%ProgramFiles%\\x.tlb", true).File, windows + std::wstring(L"\\x.tlb"));
+	// monikers, as a hijack registers them; a drive isn't one
+	for (auto path : { L"script:C:\\Temp\\evil.sct", L"script:https://example.com/a.sct", L"new:{13709620-C279-11CE-A49E-444553540000}" }) {
+		auto moniker = ComRegistry::ParseTypeLibPath(path, false);
+		CHECK(moniker.Moniker);
+		CHECK(moniker.File.empty());
+	}
+
+	// hexadecimal
+	auto version = ComRegistry::ParseTypeLibVersion(L"c.1a");
+	CHECK(version && version->first == 12 && version->second == 26);
+	version = ComRegistry::ParseTypeLibVersion(L"1.0");
+	CHECK(version && version->first == 1 && version->second == 0);
+	for (auto bad : { L"", L"1", L"1.", L".1", L"1.2.3", L"1.g", L"12345.0" })
+		CHECK(!ComRegistry::ParseTypeLibVersion(bad));
+
+	CHECK_EQ(ComRegistry::TypeLibFlagsText(0), std::wstring());
+	CHECK_EQ(ComRegistry::TypeLibFlagsText(-1), std::wstring());
+	CHECK_EQ(ComRegistry::TypeLibFlagsText(6), std::wstring(L"Control, Hidden"));
+	CHECK_EQ(ComRegistry::TypeLibFlagsText(17), std::wstring(L"Restricted, 16"));
+}
+
+TEST(Com_LiveInterfaces) {
+	auto classes = ComRegistry::EnumClasses(false);
+	for (bool wow64 : { false, true }) {
+		auto start = ::GetTickCount64();
+		auto interfaces = ComRegistry::EnumInterfaces(wow64);
+		auto elapsed = ::GetTickCount64() - start;
+		CHECK(interfaces.size() > 1000);
+		int perUser = 0, overrides = 0, packaged = 0, named = 0, proxies = 0, libs = 0, methods = 0;
+		for (auto& i : interfaces) {
+			CHECK(i.Iid[0] == L'{');
+			CHECK(i.Wow64 == wow64);
+			CHECK(i.Package.empty() || (!wow64 && !i.PerUser));
+			if (i.OverridesMachine)
+				CHECK(i.PerUser);
+			if (i.OverriddenByUser)
+				CHECK(!i.PerUser);
+			perUser += i.PerUser;
+			overrides += i.OverridesMachine;
+			packaged += !i.Package.empty();
+			named += !i.Name.empty();
+			proxies += !i.ProxyStub.empty();
+			libs += !i.TypeLib.empty();
+			methods += i.Methods >= 0;
+		}
+		printf("  %s: %zu interfaces in %llu ms (%d named): %d with a proxy, %d with a type library, %d with a method count; %d per user (%d over the machine's), %d packaged\n",
+			wow64 ? "32-bit" : "64-bit", interfaces.size(), elapsed, named, proxies, libs, methods, perUser, overrides, packaged);
+		// IDispatch, in both views: oleaut32's proxy
+		auto dispatch = std::ranges::find(interfaces, std::wstring(L"{00020400-0000-0000-C000-000000000046}"), &ComInterfaceRegistration::Iid);
+		CHECK(dispatch != interfaces.end());
+		if (dispatch != interfaces.end()) {
+			CHECK_EQ(dispatch->Name, std::wstring(L"IDispatch"));
+			CHECK_EQ(dispatch->ProxyStub, std::wstring(L"{00020420-0000-0000-C000-000000000046}"));
+			CHECK(dispatch->LastWrite != 0);
+		}
+		if (!wow64) {
+			int unregistered = 0;
+			for (auto& i : interfaces)
+				if (!i.ProxyStub.empty() && i.ProxyStubFile.empty() && std::ranges::find(classes, i.ProxyStub, &ComClassRegistration::Clsid) == classes.end())
+					if (unregistered++ < 5)
+						printf("    unregistered proxy: %ls %ls: %ls %ls\n", i.Iid.c_str(), i.Name.c_str(), i.ProxyStub.c_str(), i.Package.c_str());
+			printf("  %d with an unregistered proxy\n", unregistered);
+		}
+	}
+}
+
+TEST(Com_LiveTypeLibs) {
+	auto start = ::GetTickCount64();
+	auto libs = ComRegistry::EnumTypeLibs();
+	auto elapsed = ::GetTickCount64() - start;
+	CHECK(libs.size() > 20);
+	int perUser = 0, overrides = 0, packaged = 0, missing = 0, writable = 0, monikers = 0;
+	for (auto& l : libs) {
+		CHECK(l.LibId[0] == L'{');
+		perUser += l.PerUser;
+		overrides += l.OverridesMachine;
+		packaged += !l.Package.empty();
+		if (!ComRegistry::ParseTypeLibVersion(l.Version))
+			printf("    not a version: %ls %ls\n", l.LibId.c_str(), l.Version.c_str());
+		for (auto file : { &l.Win64, &l.Win32, &l.Arm64 }) {
+			CHECK(!file->Moniker || file->File.empty());
+			if (file->Missing && missing++ < 5)
+				printf("    missing: %ls %ls: %ls\n", l.LibId.c_str(), l.Name.c_str(), file->Path.c_str());
+			if (file->Writable && writable++ < 5)
+				printf("    writable: %ls %ls: %ls\n", l.LibId.c_str(), l.Name.c_str(), file->Path.c_str());
+			monikers += file->Moniker;
+		}
+	}
+	printf("  %zu type libraries in %llu ms: %d per user (%d over the machine's), %d packaged, %d files missing, %d writable by users, %d monikers\n",
+		libs.size(), elapsed, perUser, overrides, packaged, missing, writable, monikers);
+	// OLE Automation
+	auto find = [](auto& libs, bool user) {
+		return std::ranges::find_if(libs, [&](auto& l) {
+			return l.LibId == L"{00020430-0000-0000-C000-000000000046}" && l.Version == L"2.0" && l.PerUser == user && l.Locale == 0;
+			});
+	};
+	auto ole = find(libs, false);
+	CHECK(ole != libs.end());
+	if (ole == libs.end())
+		return;
+	CHECK_EQ(ole->Name, std::wstring(L"OLE Automation"));
+	CHECK(!ole->Win64.File.empty() && !ole->Win64.Missing);
+	CHECK(ole->LastWrite != 0);
+
+	// a user's library over the machine's for the moment of the read, with the machine's own path, so that nothing
+	// loading it meanwhile gets anything else: first the 64-bit file alone (the machine's row, whose 32-bit file is
+	// still used, isn't hidden), then both
+	auto target = std::ranges::find_if(libs, [&](auto& l) {
+		HKEY key;
+		if (l.PerUser || !l.Package.empty() || l.Win64.File.empty() || l.Win32.File.empty() || !l.Arm64.Path.empty() || l.Locale != 0)
+			return false;
+		if (::RegOpenKeyEx(HKEY_CURRENT_USER, (L"Software\\Classes\\TypeLib\\" + l.LibId).c_str(), 0, KEY_READ, &key) != ERROR_SUCCESS)
+			return true;
+		::RegCloseKey(key);
+		return false;
+		});
+	CHECK(target != libs.end());
+	if (target == libs.end())
+		return;
+	auto root = L"Software\\Classes\\TypeLib\\" + target->LibId;
+	for (auto platform : { L"win64", L"win32" }) {
+		bool both = platform == std::wstring(L"win32");
+		auto& value = both ? target->Win32.Path : target->Win64.Path;
+		HKEY key;
+		auto error = ::RegCreateKeyEx(HKEY_CURRENT_USER, (root + L"\\" + target->Version + L"\\0\\" + platform).c_str(), 0, nullptr,
+			REG_OPTION_VOLATILE, KEY_WRITE, nullptr, &key, nullptr);
+		CHECK_EQ(error, ERROR_SUCCESS);
+		if (error != ERROR_SUCCESS)
+			break;
+		::RegSetValueEx(key, nullptr, 0, REG_EXPAND_SZ, (BYTE const*)value.c_str(), DWORD((value.size() + 1) * sizeof(WCHAR)));
+		::RegCloseKey(key);
+		auto now = ComRegistry::EnumTypeLibs();
+		auto same = [&](auto& l, bool user) {
+			return l.LibId == target->LibId && l.Version == target->Version && l.Locale == 0 && l.PerUser == user && l.Package.empty();
+		};
+		auto user = std::ranges::find_if(now, [&](auto& l) { return same(l, true); });
+		auto machine = std::ranges::find_if(now, [&](auto& l) { return same(l, false); });
+		CHECK(user != now.end() && user->OverridesMachine);
+		CHECK(machine != now.end() && machine->OverriddenByUser == both);
+	}
+	::RegDeleteTree(HKEY_CURRENT_USER, root.c_str());
+	::RegDeleteKey(HKEY_CURRENT_USER, root.c_str());
+}
